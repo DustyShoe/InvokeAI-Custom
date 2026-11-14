@@ -320,3 +320,7 @@ Real-Canvas2D suite verifies transformed composition, clipping, alpha and blend 
 - New application coordinator: place under `canvas-operations/`, acquire edit lease, capture through narrow document/export capabilities, own its session store and cancellation, publish through preview/layer capabilities.
 
 Deterministic CI assertions use operation counters and byte totals. Wall-clock timing is informational only.
+
+### Direct lasso mask drawing
+
+`lassoOptions.drawToMask` is engine-local and defaults off. With it on, a closed freehand or polygon lasso adds opaque coverage to the selected contribution-enabled inpaint mask, otherwise the first such mask in document order; enabled-state checks include ancestors. Display-only hiding never changes the target. If none qualifies, an additive outline creates an enabled mask at the stack root so it cannot inherit a disabled group. Alt at completion erases coverage without creating a mask. Pixel selections stay unchanged and clip this output; frame clipping still applies. Target eligibility and durable-cache loading are checked before pixels change. `tools/shapePixels.ts` owns the shared shape/lasso pixel commit, coordinate mapping, clipping, admission and rollback. Each outline uses stroke history; first-mask creation is installed and rolled back by `strokeCommit.ts` and composed into that same undo entry. Polygon close presses wait for release before committing, and cancellation publishes no pixels.

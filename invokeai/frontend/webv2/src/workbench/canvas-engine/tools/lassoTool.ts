@@ -1,8 +1,8 @@
 /**
  * Freehand lasso gathers decimated drag points; polygon lasso spans clicks and closes on double-click, Enter or
- * first-vertex proximity. Both commit through `commitSelection` with shared modifier/persistent-op resolution.
- * Previews never dispatch. Temporary tool switches preserve polygon sessions; real switches cancel them. Selection
- * history is owned by the engine wrapper.
+ * first-vertex proximity. The default output commits a pixel selection with shared modifier/persistent-op resolution;
+ * direct-mask output paints the inpaint mask, with Alt erasing instead. Mask polygon closes wait for release.
+ * Previews never dispatch. Temporary tool switches preserve polygon sessions; real switches cancel them.
  */
 
 import type { Vec2 } from '@workbench/canvas-engine/types';
@@ -12,6 +12,7 @@ import { selectionOpFor } from '@workbench/canvas-engine/selection/selectionOpMo
 
 import type { Tool, ToolContext } from './tool';
 
+import { commitLassoMask } from './lassoMask';
 import {
   extendFreehandTrace,
   finishFreehandTrace,
@@ -38,6 +39,8 @@ interface FreehandSession extends FreehandTrace {
 /** A polygon vertex-placing session spanning multiple clicks. */
 interface PolygonSession extends PolylineSession {
   kind: 'polygon';
+  pressed: boolean;
+  closing: { shift: boolean; alt: boolean } | null;
 }
 
 type Session = FreehandSession | PolygonSession;
@@ -67,8 +70,12 @@ export const createLassoTool = (): Tool => {
     ctx.invalidate({ overlay: true });
   };
 
-  /** Commits `polygon` as a selection under the modifiers held at close time. */
+  /** Commits the closed path to the configured target under the modifiers held at completion. */
   const commit = (ctx: ToolContext, polygon: readonly Vec2[], modifiers: { shift: boolean; alt: boolean }): void => {
+    if (ctx.stores.lassoOptions.get().drawToMask) {
+      commitLassoMask(ctx, polygon, modifiers.alt);
+      return;
+    }
     const bounds = polygonBounds(polygon);
     // A double-click's second press lands on the previous vertex, so count
     // distinct points; and a flat polygon would select a line of nothing.
@@ -122,7 +129,11 @@ export const createLassoTool = (): Tool => {
       }
       // Enter closes the polygon. No modifiers are in play on a key command,
       // so the persistent op mode applies.
-      closePolygon(ctx, session, { alt: false, shift: false });
+      if (session.pressed && ctx.stores.lassoOptions.get().drawToMask) {
+        session.closing = { alt: false, shift: false };
+      } else {
+        closePolygon(ctx, session, { alt: false, shift: false });
+      }
       return true;
     },
     onPointerCancel: (ctx) => {
@@ -145,7 +156,7 @@ export const createLassoTool = (): Tool => {
       }
 
       if (!session) {
-        session = { ...startPolyline(input), kind: 'polygon' };
+        session = { ...startPolyline(input), kind: 'polygon', pressed: true, closing: null };
         publishPreview(ctx);
         return;
       }
@@ -154,8 +165,13 @@ export const createLassoTool = (): Tool => {
         return;
       }
 
+      session.pressed = true;
       if (pressPolyline(ctx, session, input) === 'close') {
-        closePolygon(ctx, session, input.modifiers);
+        if (ctx.stores.lassoOptions.get().drawToMask) {
+          session.closing = input.modifiers;
+        } else {
+          closePolygon(ctx, session, input.modifiers);
+        }
         return;
       }
       publishPreview(ctx);
@@ -176,7 +192,14 @@ export const createLassoTool = (): Tool => {
     onPointerUp: (ctx, input) => {
       // A polygon session spans many clicks — it closes on double-click, Enter,
       // or a click on the first vertex, never on a plain release.
-      if (!session || session.kind === 'polygon') {
+      if (!session) {
+        return;
+      }
+      if (session.kind === 'polygon') {
+        session.pressed = false;
+        if (session.closing) {
+          closePolygon(ctx, session, session.closing);
+        }
         return;
       }
       const polygon = finishFreehandTrace(session, input);

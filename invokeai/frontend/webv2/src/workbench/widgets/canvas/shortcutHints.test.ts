@@ -21,6 +21,7 @@ const state = {
   hasSelection: false,
   hasTransform: false,
   lassoShape: 'freehand',
+  lassoDrawToMask: false,
   operation: null,
   samVisual: false,
   shapeKind: 'rect',
@@ -29,6 +30,23 @@ const hintLabels = (input: Parameters<typeof getCanvasShortcutHints>[0]) =>
   getCanvasShortcutHints(input).hints.map((hint) => ('commandId' in hint ? hint.commandId : hint.labelKey));
 
 describe('Canvas gesture guidance', () => {
+  it('teaches mask drawing and Alt erase instead of selection operations in both lasso modes', () => {
+    for (const lassoShape of ['freehand', 'polygon']) {
+      const hints = getCanvasShortcutHints({ ...state, activeTool: 'lasso', lassoShape, lassoDrawToMask: true }).hints;
+      expect(hints).toContainEqual({
+        labelKey: 'workbench.shortcuts.actions.eraseMask',
+        parts: ['alt'],
+        pointerKey: undefined,
+      });
+      expect(
+        hints.some((hint) => 'labelKey' in hint && hint.labelKey === 'workbench.shortcuts.actions.addSelection')
+      ).toBe(false);
+      expect(hints.some((hint) => 'labelKey' in hint && hint.labelKey === 'workbench.shortcuts.actions.select')).toBe(
+        false
+      );
+    }
+  });
+
   it('teaches the active View gestures without the temporary-tool Pan duplicate', () => {
     expect(getCanvasShortcutHints({ ...state, activeTool: 'view' }).hints).toEqual([
       { labelKey: 'workbench.shortcuts.actions.pan', parts: [], pointerKey: 'workbench.shortcuts.pointer.drag' },
@@ -51,7 +69,7 @@ describe('Canvas gesture guidance', () => {
     const unsubscribe = sources.subscribe(() => notifications++);
     const brush = source.getSnapshot();
     expect(source.getSnapshot()).toBe(brush);
-    stores.lassoOptions.set({ shape: 'freehand', mode: 'add' });
+    stores.lassoOptions.set({ drawToMask: false, shape: 'freehand', mode: 'add' });
     expect(source.getSnapshot()).toBe(brush);
     stores.activeTool.set('view');
     expect(sources.get('one', 'canvas')).toBe(source);

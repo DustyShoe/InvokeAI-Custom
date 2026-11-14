@@ -5,10 +5,12 @@ import type {
   ToolPropertyGroup,
 } from '@workbench/widgets/canvas/tool-presentation/toolFormContracts';
 
+import { Text } from '@chakra-ui/react';
 import { useCanvasActiveTool, useLassoOptions, useMarqueeOptions } from '@workbench/widgets/canvas/engineStoreHooks';
 import {
   PropertyControlRow,
   PropertySegmentedRow,
+  PropertySwitchRow,
 } from '@workbench/widgets/canvas/tool-presentation/PropertyPrimitives';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +60,12 @@ const SelectionModeSettings = ({ engine }: ToolFormProps) => {
     },
     [engine, isMarquee, lasso, marquee]
   );
+  const onMaskChange = useCallback(
+    (checked: boolean) => {
+      engine.interaction.set('lassoOptions', { ...lasso, drawToMask: checked });
+    },
+    [engine, lasso]
+  );
   return (
     <>
       <PropertySegmentedRow
@@ -66,9 +74,22 @@ const SelectionModeSettings = ({ engine }: ToolFormProps) => {
         value={shapeValue}
         onValueChange={onShapeChange}
       />
-      <PropertyControlRow label={t('widgets.properties.rows.mode')}>
-        <SelectionOpModeButtons mode={mode} onModeChange={onModeChange} />
-      </PropertyControlRow>
+      {!isMarquee && (
+        <PropertySwitchRow
+          checked={lasso.drawToMask}
+          label={t('widgets.canvas.toolOptions.lassoDrawToMask')}
+          onCheckedChange={onMaskChange}
+        />
+      )}
+      {!isMarquee && lasso.drawToMask ? (
+        <Text color="fg.muted" fontSize="sm">
+          {t('widgets.canvas.toolOptions.lassoDrawToMaskHint')}
+        </Text>
+      ) : (
+        <PropertyControlRow label={t('widgets.properties.rows.mode')}>
+          <SelectionOpModeButtons mode={mode} onModeChange={onModeChange} />
+        </PropertyControlRow>
+      )}
     </>
   );
 };

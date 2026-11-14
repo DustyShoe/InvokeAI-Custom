@@ -18,7 +18,8 @@ import { createTestStubRasterBackend, type StubRasterSurface } from '@workbench/
 import { createRecordingStrokeEdit } from '@workbench/canvas-engine/tools/strokeEdit.testStub';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createShapeTool, polygonShapeFrom } from './shapeTool';
+import { polygonShapeFrom } from './shapePixels';
+import { createShapeTool } from './shapeTool';
 
 const paintLayer = (over: Partial<CanvasLayerContract> = {}): CanvasLayerContract =>
   ({

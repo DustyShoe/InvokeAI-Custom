@@ -71,10 +71,13 @@ export interface LassoToolOptions {
   mode: SelectionOp;
   /** `freehand` traces a drag; `polygon` places straight-edged vertices by click. */
   shape: 'freehand' | 'polygon';
+  /** Fill the closed path directly into the inpaint mask instead of changing the pixel selection. */
+  drawToMask: boolean;
 }
 
 /** Default lasso options: a freehand path that replaces the selection. */
 export const DEFAULT_LASSO_OPTIONS: LassoToolOptions = {
+  drawToMask: false,
   mode: 'replace',
   shape: 'freehand',
 };
@@ -570,7 +573,7 @@ const bboxOptionsEqual = (a: BboxToolOptions, b: BboxToolOptions): boolean =>
   a.aspectLocked === b.aspectLocked && a.aspectRatio === b.aspectRatio;
 
 const lassoOptionsEqual = (a: LassoToolOptions, b: LassoToolOptions): boolean =>
-  a.mode === b.mode && a.shape === b.shape;
+  a.mode === b.mode && a.shape === b.shape && a.drawToMask === b.drawToMask;
 
 const marqueeOptionsEqual = (a: MarqueeToolOptions, b: MarqueeToolOptions): boolean =>
   a.kind === b.kind && a.mode === b.mode;
