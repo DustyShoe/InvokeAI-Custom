@@ -50,15 +50,14 @@ export interface LayerQuickSwitchState {
 }
 
 export interface LassoToolOptions {
+  maskMode: SelectionOp;
   /** Applies when no modifier overrides it. */
   mode: SelectionOp;
   shape: 'freehand' | 'polygon';
-  /** Fill the closed path directly into the inpaint mask instead of changing the pixel selection. */
-  drawToMask: boolean;
 }
 
 export const DEFAULT_LASSO_OPTIONS: LassoToolOptions = {
-  drawToMask: false,
+  maskMode: 'add',
   mode: 'replace',
   shape: 'freehand',
 };
@@ -493,7 +492,7 @@ const bboxOptionsEqual = (a: BboxToolOptions, b: BboxToolOptions): boolean =>
   a.aspectLocked === b.aspectLocked && a.aspectRatio === b.aspectRatio;
 
 const lassoOptionsEqual = (a: LassoToolOptions, b: LassoToolOptions): boolean =>
-  a.mode === b.mode && a.shape === b.shape && a.drawToMask === b.drawToMask;
+  a.mode === b.mode && a.shape === b.shape && a.maskMode === b.maskMode;
 
 const marqueeOptionsEqual = (a: MarqueeToolOptions, b: MarqueeToolOptions): boolean =>
   a.kind === b.kind && a.mode === b.mode;

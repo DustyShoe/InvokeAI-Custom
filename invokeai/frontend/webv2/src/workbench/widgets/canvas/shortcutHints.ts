@@ -23,7 +23,6 @@ const FRAME_KEY = gesture('frameKey', ['c']);
 export const getCanvasShortcutHints = ({
   activeTool,
   lassoShape,
-  lassoDrawToMask,
   shapeKind,
   hasTransform,
   hasSelection,
@@ -33,7 +32,6 @@ export const getCanvasShortcutHints = ({
 }: {
   activeTool: ToolId;
   lassoShape: string;
-  lassoDrawToMask: boolean;
   shapeKind: string;
   hasTransform: boolean;
   hasSelection: boolean;
@@ -69,13 +67,14 @@ export const getCanvasShortcutHints = ({
       gesture('centerDuringDrag', ['alt']),
       CANCEL
     );
-  } else if (tool === 'lasso') {
+  } else if (tool === 'lasso' || tool === 'maskLasso') {
+    const lassoDrawToMask = tool === 'maskLasso';
     hints.push(
       ...(lassoShape === 'polygon'
         ? POLYGON_HINTS
         : [gesture(lassoDrawToMask ? 'drawMask' : 'select', [], 'drag'), CANCEL]),
       ...(lassoDrawToMask
-        ? [gesture('eraseMask', ['alt'])]
+        ? [gesture('eraseMask', ['ctrl'])]
         : [gesture('addSelection', ['shift']), gesture('subtractSelection', ['alt'])])
     );
   } else if (tool === 'shape') {
@@ -156,7 +155,6 @@ export const createCanvasShortcutHintSource = (
         hasTransform:
           engine.interaction.get('transformSession') !== null || engine.interaction.get('hasFloatingSelection'),
         lassoShape: engine.interaction.get('lassoOptions').shape,
-        lassoDrawToMask: engine.interaction.get('lassoOptions').drawToMask,
         operation: operation.status === 'active' ? operation.identity.kind : null,
         samVisual: sam?.input.type === 'visual' && sam.status !== 'committing',
         shapeKind: engine.interaction.get('shapeOptions').kind,

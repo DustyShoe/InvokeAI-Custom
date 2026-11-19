@@ -1,5 +1,5 @@
 import type { CanvasInpaintMaskLayerContract } from '@workbench/canvas-engine/contracts';
-import type { Vec2 } from '@workbench/canvas-engine/types';
+import type { SelectionOp, Vec2 } from '@workbench/canvas-engine/types';
 
 import { lookupDocumentLeaf } from '@workbench/canvas-engine/document-model/documentModel';
 import { getDocumentLeaves } from '@workbench/canvas-engine/document/documentIndex';
@@ -11,8 +11,8 @@ import type { ToolContext } from './tool';
 import { MASK_PAINT_COLOR } from './paintConstants';
 import { commitShapePixels, polygonShapeFrom } from './shapePixels';
 
-/** Adds a closed lasso to the inpaint mask; Alt erases its footprint. Pixel selections restrict the edit. */
-export const commitLassoMask = (ctx: ToolContext, points: readonly Vec2[], subtract: boolean): void => {
+/** Applies a closed lasso to the inpaint mask within the current selection and frame clip. */
+export const commitLassoMask = (ctx: ToolContext, points: readonly Vec2[], mode: SelectionOp): void => {
   const document = ctx.getDocument();
   const placed = polygonShapeFrom(points, { fill: MASK_PAINT_COLOR, stroke: null, strokeWidth: 0 });
   if (!document || !placed) {
@@ -26,7 +26,7 @@ export const commitLassoMask = (ctx: ToolContext, points: readonly Vec2[], subtr
       return leaf?.contributionEnabled;
     });
   const existing = masks.find((layer) => layer.id === document.selectedLayerId) ?? masks[0];
-  if (!existing && subtract) {
+  if (!existing && (mode === 'subtract' || mode === 'intersect')) {
     return;
   }
   if (existing) {
@@ -56,8 +56,8 @@ export const commitLassoMask = (ctx: ToolContext, points: readonly Vec2[], subtr
     transform: { rotation: 0, scaleX: 1, scaleY: 1, x: 0, y: 0 },
     type: 'inpaint_mask',
   };
-  commitShapePixels(ctx, layer, placed, subtract ? 'cutout' : 'draw', {
+  commitShapePixels(ctx, layer, placed, mode === 'subtract' ? 'cutout' : mode === 'add' ? 'draw' : mode, {
     ...(existing ? {} : { createdLayer: { anchor: ctx.captureInsertionAnchor('inpaint_mask', null), layer } }),
-    tool: subtract ? 'lasso-mask-cutout' : 'lasso-mask',
+    tool: mode === 'subtract' ? 'lasso-mask-cutout' : 'lasso-mask',
   });
 };

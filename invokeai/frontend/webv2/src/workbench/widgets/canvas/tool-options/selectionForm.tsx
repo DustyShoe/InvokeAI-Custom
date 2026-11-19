@@ -10,7 +10,6 @@ import { useCanvasActiveTool, useLassoOptions, useMarqueeOptions } from '@workbe
 import {
   PropertyControlRow,
   PropertySegmentedRow,
-  PropertySwitchRow,
 } from '@workbench/widgets/canvas/tool-presentation/PropertyPrimitives';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -60,9 +59,9 @@ const SelectionModeSettings = ({ engine }: ToolFormProps) => {
     },
     [engine, isMarquee, lasso, marquee]
   );
-  const onMaskChange = useCallback(
-    (checked: boolean) => {
-      engine.interaction.set('lassoOptions', { ...lasso, drawToMask: checked });
+  const onMaskModeChange = useCallback(
+    (next: SelectionOp) => {
+      engine.interaction.set('lassoOptions', { ...lasso, maskMode: next });
     },
     [engine, lasso]
   );
@@ -74,17 +73,15 @@ const SelectionModeSettings = ({ engine }: ToolFormProps) => {
         value={shapeValue}
         onValueChange={onShapeChange}
       />
-      {!isMarquee && (
-        <PropertySwitchRow
-          checked={lasso.drawToMask}
-          label={t('widgets.canvas.toolOptions.lassoDrawToMask')}
-          onCheckedChange={onMaskChange}
-        />
-      )}
-      {!isMarquee && lasso.drawToMask ? (
-        <Text color="fg.muted" fontSize="sm">
-          {t('widgets.canvas.toolOptions.lassoDrawToMaskHint')}
-        </Text>
+      {activeTool === 'maskLasso' ? (
+        <>
+          <PropertyControlRow label={t('widgets.properties.rows.mode')}>
+            <SelectionOpModeButtons mode={lasso.maskMode} onModeChange={onMaskModeChange} />
+          </PropertyControlRow>
+          <Text color="fg.muted" fontSize="sm">
+            {t('widgets.canvas.toolOptions.lassoDrawToMaskHint')}
+          </Text>
+        </>
       ) : (
         <PropertyControlRow label={t('widgets.properties.rows.mode')}>
           <SelectionOpModeButtons mode={mode} onModeChange={onModeChange} />
@@ -114,4 +111,9 @@ export const lassoForm: ToolPropertyForm = {
 export const marqueeForm: ToolPropertyForm = {
   groups: [MODE_GROUP, ACTIONS_GROUP],
   id: 'marquee',
+};
+
+export const maskLassoForm: ToolPropertyForm = {
+  groups: [MODE_GROUP],
+  id: 'maskLasso',
 };

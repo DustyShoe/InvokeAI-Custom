@@ -9500,13 +9500,13 @@ describe('edit feedback on the surface', () => {
       document = { ...makeDoc(), stacks: stacksFrom([]), selectedLayerId: null } as CanvasDocumentContractV3
     ) => {
       const h = attachEngine(document);
-      h.engine.tools.setTool('lasso');
-      h.engine.stores.lassoOptions.set({ ...h.engine.stores.lassoOptions.get(), drawToMask: true, shape });
+      h.engine.tools.setTool('maskLasso');
+      h.engine.stores.lassoOptions.set({ ...h.engine.stores.lassoOptions.get(), shape });
       const strokes: StrokeCommittedEvent[] = [];
       h.engine.tools.onStrokeCommitted((event) => strokes.push(event));
-      const point = (x: number, y: number, t = 0, alt = false, buttons = 1) => ({
+      const point = (x: number, y: number, t = 0, ctrl = false, buttons = 1) => ({
         ...pointerAt(x, y, { buttons }),
-        altKey: alt,
+        ctrlKey: ctrl,
         timeStamp: t,
       });
       const click = (x: number, y: number, t: number) => {

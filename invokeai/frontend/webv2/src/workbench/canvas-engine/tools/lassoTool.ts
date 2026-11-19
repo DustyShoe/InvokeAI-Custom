@@ -1,7 +1,7 @@
 /**
  * Freehand lasso gathers decimated drag points; polygon lasso spans clicks and closes on double-click, Enter or
  * first-vertex proximity. The default output commits a pixel selection with shared modifier/persistent-op resolution;
- * direct-mask output paints the inpaint mask, with Alt erasing instead. Mask polygon closes wait for release.
+ * direct-mask output paints the inpaint mask, with Ctrl erasing instead. Mask polygon closes wait for release.
  * Previews never dispatch. Temporary tool switches preserve polygon sessions; real switches cancel them.
  */
 
@@ -73,12 +73,13 @@ const appendFreehandPoint = (session: FreehandSession, sample: PointerInput): vo
 interface PolygonSession extends PolylineSession {
   kind: 'polygon';
   pressed: boolean;
-  closing: { shift: boolean; alt: boolean } | null;
+  closing: { shift: boolean; alt: boolean; ctrl: boolean } | null;
 }
 
 type Session = FreehandSession | PolygonSession;
 
-export const createLassoTool = (): Tool => {
+export const createLassoTool = (id: 'lasso' | 'maskLasso' = 'lasso'): Tool => {
+  const drawToMask = id === 'maskLasso';
   let session: Session | null = null;
 
   const reset = (): void => {
@@ -102,9 +103,9 @@ export const createLassoTool = (): Tool => {
   };
 
   /** Commits the closed path to the configured target under the modifiers held at completion. */
-  const commit = (ctx: ToolContext, polygon: readonly Vec2[], modifiers: { shift: boolean; alt: boolean }): void => {
-    if (ctx.stores.lassoOptions.get().drawToMask) {
-      commitLassoMask(ctx, polygon, modifiers.alt);
+  const commit = (ctx: ToolContext, polygon: readonly Vec2[], modifiers: { shift: boolean; alt: boolean; ctrl: boolean }): void => {
+    if (drawToMask) {
+      commitLassoMask(ctx, polygon, modifiers.ctrl ? 'subtract' : ctx.stores.lassoOptions.get().maskMode);
       return;
     }
     const first = polygon[0];
@@ -131,7 +132,7 @@ export const createLassoTool = (): Tool => {
   const closePolygon = (
     ctx: ToolContext,
     polygon: PolygonSession,
-    modifiers: { shift: boolean; alt: boolean }
+    modifiers: { shift: boolean; alt: boolean; ctrl: boolean }
   ): void => {
     const points = polygon.points.slice();
     reset();
@@ -141,8 +142,8 @@ export const createLassoTool = (): Tool => {
 
   return {
     cursor: () => (session?.kind === 'polygon' && session.closeArmed ? 'pointer' : 'crosshair'),
-    id: 'lasso',
-    usesAltKey: true,
+    id,
+    usesAltKey: !drawToMask,
     onDeactivate: (ctx, opts) => {
       if (opts?.temporary) {
         // Temporary switches preserve polygon sessions for panning; the pipeline already blocks mid-drag switches.
@@ -166,10 +167,10 @@ export const createLassoTool = (): Tool => {
       }
       // Enter closes the polygon. No modifiers are in play on a key command,
       // so the persistent op mode applies.
-      if (session.pressed && ctx.stores.lassoOptions.get().drawToMask) {
-        session.closing = { alt: false, shift: false };
+      if (session.pressed && drawToMask) {
+        session.closing = { alt: false, ctrl: false, shift: false };
       } else {
-        closePolygon(ctx, session, { alt: false, shift: false });
+        closePolygon(ctx, session, { alt: false, ctrl: false, shift: false });
       }
       return true;
     },
@@ -204,7 +205,7 @@ export const createLassoTool = (): Tool => {
 
       session.pressed = true;
       if (pressPolyline(ctx, session, input) === 'close') {
-        if (ctx.stores.lassoOptions.get().drawToMask) {
+        if (drawToMask) {
           session.closing = input.modifiers;
         } else {
           closePolygon(ctx, session, input.modifiers);

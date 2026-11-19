@@ -5,7 +5,7 @@ import { isLayerTransparencyLocked } from '@workbench/canvas-engine/document/lay
 import { isMaskLayer } from '@workbench/canvas-engine/document/sources';
 import { polygonBounds } from '@workbench/canvas-engine/freehand';
 import { identity, invert, multiply, translate } from '@workbench/canvas-engine/math/mat2d';
-import { intersect, roundOut, transformBounds } from '@workbench/canvas-engine/math/rect';
+import { intersect, roundOut, transformBounds, union } from '@workbench/canvas-engine/math/rect';
 import { drawShapeSource } from '@workbench/canvas-engine/render/rasterizers/shapeRasterizer';
 import { installCreatedStrokeLayer } from '@workbench/canvas-engine/strokeCommit';
 
@@ -38,7 +38,7 @@ export const commitShapePixels = (
   ctx: ToolContext,
   layer: CanvasLayerContract,
   placed: PlacedShape,
-  mode: 'draw' | 'cutout',
+  mode: 'draw' | 'cutout' | 'replace' | 'intersect',
   options: {
     createdLayer?: StrokeCommittedEvent['createdLayer'];
     tool?: StrokeCommittedEvent['tool'];
@@ -54,16 +54,23 @@ export const commitShapePixels = (
   }
   const clipMask: PlacedSurface | null = ctx.getSelectionMask?.() ?? null;
   const clipRect: Rect | null = ctx.getStrokeClipRect?.() ?? null;
-  let docRect: Rect | null = placed.rect;
-  if (clipMask) {
+  const original = ctx.layers.peek(layer.id);
+  const replacesCoverage = mode === 'replace' || mode === 'intersect';
+  if (mode === 'intersect' && !original) {
+    return;
+  }
+  const originalBounds =
+    replacesCoverage && original ? transformBounds(layerMatrix(layer.transform), original.rect) : null;
+  let docRect: Rect | null =
+    mode === 'intersect' ? originalBounds : originalBounds ? union(placed.rect, originalBounds) : placed.rect;
+  if (docRect && clipMask) {
     docRect = intersect(docRect, clipMask.rect);
   }
   if (docRect && clipRect) {
     docRect = intersect(docRect, clipRect);
   }
   let dirtyRect = docRect ? roundOut(transformBounds(toLocal, docRect)) : null;
-  const original = ctx.layers.peek(layer.id);
-  if (dirtyRect && mode === 'cutout') {
+  if (dirtyRect && (mode === 'cutout' || mode === 'intersect')) {
     // Only cached pixels can be erased; an uncached layer has none.
     dirtyRect = original ? intersect(dirtyRect, original.rect) : null;
   }
@@ -118,25 +125,52 @@ export const commitShapePixels = (
     const toScratch = multiply(translate(identity(), { x: -dirtyRect.x, y: -dirtyRect.y }), toLocal);
     draw.setTransform(toScratch.a, toScratch.b, toScratch.c, toScratch.d, toScratch.e, toScratch.f);
     drawShapeSource(draw, source, rect.x, rect.y, rect.width, rect.height);
-    draw.globalCompositeOperation = 'destination-in';
-    if (clipMask) {
-      // The mask sits in document space, so it goes through the same mapping.
-      draw.drawImage(clipMask.surface.canvas, clipMask.rect.x, clipMask.rect.y);
-    }
-    if (clipRect && (toLocal.b !== 0 || toLocal.c !== 0)) {
-      // The dirty-rect clamp only bounds the AABB on a rotated/sheared layer;
-      // keep exactly the pixels inside the document-space rect.
+    if (replacesCoverage) {
+      const outline = draw.getImageData(0, 0, dirtyRect.width, dirtyRect.height);
+      // The clip is independent of the outline: these modes also clear pixels outside the outline.
+      draw.setTransform(1, 0, 0, 1, 0, 0);
+      draw.clearRect(0, 0, dirtyRect.width, dirtyRect.height);
+      draw.setTransform(toScratch.a, toScratch.b, toScratch.c, toScratch.d, toScratch.e, toScratch.f);
       draw.fillStyle = '#000';
-      draw.beginPath();
-      draw.rect(clipRect.x, clipRect.y, clipRect.width, clipRect.height);
-      draw.fill();
+      if (clipMask) {
+        draw.drawImage(clipMask.surface.canvas, clipMask.rect.x, clipMask.rect.y);
+      } else if (clipRect) {
+        draw.fillRect(clipRect.x, clipRect.y, clipRect.width, clipRect.height);
+      }
+      if (clipMask && clipRect) {
+        draw.globalCompositeOperation = 'destination-in';
+        draw.fillRect(clipRect.x, clipRect.y, clipRect.width, clipRect.height);
+      }
+      const clip = clipMask || clipRect ? draw.getImageData(0, 0, dirtyRect.width, dirtyRect.height).data : null;
+      for (let i = 3; i < outline.data.length; i += 4) {
+        const previous = beforeImageData.data[i]!;
+        const coverage = outline.data[i]!;
+        const target = mode === 'intersect' ? (previous * coverage) / 255 : coverage;
+        const weight = clip ? clip[i]! / 255 : 1;
+        outline.data[i] = previous + (target - previous) * weight;
+      }
+      surfaceCtx.putImageData(outline, sx, sy);
+    } else {
+      draw.globalCompositeOperation = 'destination-in';
+      if (clipMask) {
+        // The mask sits in document space, so it goes through the same mapping.
+        draw.drawImage(clipMask.surface.canvas, clipMask.rect.x, clipMask.rect.y);
+      }
+      if (clipRect && (toLocal.b !== 0 || toLocal.c !== 0)) {
+        // The dirty-rect clamp only bounds the AABB on a rotated/sheared layer;
+        // keep exactly the pixels inside the document-space rect.
+        draw.fillStyle = '#000';
+        draw.beginPath();
+        draw.rect(clipRect.x, clipRect.y, clipRect.width, clipRect.height);
+        draw.fill();
+      }
+      surfaceCtx.save();
+      surfaceCtx.setTransform(1, 0, 0, 1, 0, 0);
+      surfaceCtx.globalCompositeOperation =
+        mode === 'cutout' ? 'destination-out' : isLayerTransparencyLocked(layer) ? 'source-atop' : 'source-over';
+      surfaceCtx.drawImage(scratch.canvas, sx, sy);
+      surfaceCtx.restore();
     }
-    surfaceCtx.save();
-    surfaceCtx.setTransform(1, 0, 0, 1, 0, 0);
-    surfaceCtx.globalCompositeOperation =
-      mode === 'cutout' ? 'destination-out' : isLayerTransparencyLocked(layer) ? 'source-atop' : 'source-over';
-    surfaceCtx.drawImage(scratch.canvas, sx, sy);
-    surfaceCtx.restore();
     const afterImageData = surfaceCtx.getImageData(sx, sy, dirtyRect.width, dirtyRect.height);
     const tool = options.tool ?? (mode === 'cutout' ? 'shape-cutout' : 'shape');
     if (

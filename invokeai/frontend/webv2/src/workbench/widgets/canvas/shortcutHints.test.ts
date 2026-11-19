@@ -21,7 +21,6 @@ const state = {
   hasSelection: false,
   hasTransform: false,
   lassoShape: 'freehand',
-  lassoDrawToMask: false,
   operation: null,
   samVisual: false,
   shapeKind: 'rect',
@@ -30,12 +29,12 @@ const hintLabels = (input: Parameters<typeof getCanvasShortcutHints>[0]) =>
   getCanvasShortcutHints(input).hints.map((hint) => ('commandId' in hint ? hint.commandId : hint.labelKey));
 
 describe('Canvas gesture guidance', () => {
-  it('teaches mask drawing and Alt erase instead of selection operations in both lasso modes', () => {
+  it('teaches mask drawing and Ctrl erase instead of selection operations in both lasso modes', () => {
     for (const lassoShape of ['freehand', 'polygon']) {
-      const hints = getCanvasShortcutHints({ ...state, activeTool: 'lasso', lassoShape, lassoDrawToMask: true }).hints;
+      const hints = getCanvasShortcutHints({ ...state, activeTool: 'maskLasso', lassoShape }).hints;
       expect(hints).toContainEqual({
         labelKey: 'workbench.shortcuts.actions.eraseMask',
-        parts: ['alt'],
+        parts: ['ctrl'],
         pointerKey: undefined,
       });
       expect(
@@ -69,7 +68,7 @@ describe('Canvas gesture guidance', () => {
     const unsubscribe = sources.subscribe(() => notifications++);
     const brush = source.getSnapshot();
     expect(source.getSnapshot()).toBe(brush);
-    stores.lassoOptions.set({ drawToMask: false, shape: 'freehand', mode: 'add' });
+    stores.lassoOptions.set({ maskMode: 'add', shape: 'freehand', mode: 'add' });
     expect(source.getSnapshot()).toBe(brush);
     stores.activeTool.set('view');
     expect(sources.get('one', 'canvas')).toBe(source);

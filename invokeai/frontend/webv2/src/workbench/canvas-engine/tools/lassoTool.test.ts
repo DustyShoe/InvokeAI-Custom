@@ -83,7 +83,7 @@ describe('lassoTool: drag → commit', () => {
   it('uses the persistent lasso op mode when no modifier is held', () => {
     const tool = createLassoTool();
     const { commits, ctx, stores } = createHarness();
-    stores.lassoOptions.set({ drawToMask: false, mode: 'subtract', shape: 'freehand' });
+    stores.lassoOptions.set({ maskMode: 'add', mode: 'subtract', shape: 'freehand' });
     drag(tool, ctx);
     expect(commits[0]!.op).toBe('subtract');
   });
@@ -242,7 +242,7 @@ describe('lassoTool: cancel + guards', () => {
 describe('lassoTool: polygon mode', () => {
   const createPolygonHarness = () => {
     const h = createHarness();
-    h.stores.lassoOptions.set({ drawToMask: false, mode: 'replace', shape: 'polygon' });
+    h.stores.lassoOptions.set({ maskMode: 'add', mode: 'replace', shape: 'polygon' });
     return h;
   };
 

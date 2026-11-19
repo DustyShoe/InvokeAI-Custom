@@ -252,6 +252,14 @@ const ToolStripRoot = ({ engine }: { engine: ToolStripEngine }) => {
         />
         <SelectFamilyButton engine={engine} />
         <ToolStripButton
+          description={t('widgets.canvas.tools.maskLassoHelp')}
+          engine={engine}
+          hotkey={hotkeyFor('canvas.tool.maskLasso')}
+          icon={LassoIcon}
+          label={t('widgets.canvas.tools.maskLasso')}
+          toolId="maskLasso"
+        />
+        <ToolStripButton
           engine={engine}
           hotkey={hotkeyFor('canvas.tool.spline')}
           icon={SplinePointerIcon}
