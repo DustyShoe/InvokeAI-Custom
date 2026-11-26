@@ -13,6 +13,8 @@ export type ModelIdentifierConfig = {
   variant?: string | null;
   roles?: readonly ModelRole[];
   hash?: string;
+  /** Registered, but its files are gone: listed in the library, never loadable. */
+  is_missing?: boolean;
   submodel_type?: string;
   [key: string]: unknown;
 };
@@ -29,6 +31,7 @@ export type MainModelConfig = ModelIdentifierConfig & {
     height?: number | null;
     vae?: string | null;
     vae_precision?: string | null;
+    components?: Record<string, string> | null;
   } | null;
 };
 
@@ -89,14 +92,20 @@ export type LoraModelConfig = ModelIdentifierConfig & {
   trigger_phrases?: string[] | null;
   default_settings?: {
     weight?: number | null;
+    weight_max?: number | null;
+    weight_min?: number | null;
   } | null;
   variant?: string | null;
 };
+
+export type WanLoraTarget = 'high' | 'low' | 'both';
 
 export interface GenerateLora {
   isEnabled: boolean;
   model: LoraModelConfig;
   weight: number;
+  target?: WanLoraTarget;
+  lowNoiseWeight?: number;
 }
 
 export interface ImageWithDims {
