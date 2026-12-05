@@ -279,6 +279,34 @@ describe('lassoTool: polygon mode', () => {
     });
   });
 
+  it.each([
+    [42, 3, 42, 0],
+    [4, 40, 0, 40],
+    [42, 38, 40, 40],
+  ])('snaps Shift cursor and vertex at (%s, %s)', (x, y, snappedX, snappedY) => {
+    const tool = createLassoTool();
+    const { ctx, stores } = createPolygonHarness();
+    click(tool, ctx, 0, 0, 0);
+    const input = pointer(x, y, { shift: true, timeStamp: 1000 });
+    const expected = { x: snappedX, y: snappedY };
+    move(tool, ctx, input);
+    expect(stores.lassoPreview.get()).toMatchObject({ cursor: expected });
+    down(tool, ctx, input);
+    expect(stores.lassoPreview.get()?.points.at(-1)).toEqual(expected);
+  });
+
+  it('aligns a snapped diagonal to the first vertex axis', () => {
+    const tool = createLassoTool();
+    const { ctx, stores } = createPolygonHarness();
+    click(tool, ctx, 0, 0, 0);
+    click(tool, ctx, 40, 20, 1000);
+    const input = pointer(3, 56, { shift: true, timeStamp: 2000 });
+    move(tool, ctx, input);
+    expect(stores.lassoPreview.get()).toMatchObject({ cursor: { x: 0, y: 60 } });
+    down(tool, ctx, input);
+    expect(stores.lassoPreview.get()?.points.at(-1)).toEqual({ x: 0, y: 60 });
+  });
+
   it('closes and commits on Enter', () => {
     const tool = createLassoTool();
     const { commits, ctx, stores } = createPolygonHarness();

@@ -103,11 +103,11 @@ export const createLassoTool = (id: 'lasso' | 'maskLasso' = 'lasso'): Tool => {
   };
 
   /** Commits the closed path to the configured target under the modifiers held at completion. */
-  const commit = (ctx: ToolContext, polygon: readonly Vec2[], modifiers: { shift: boolean; alt: boolean; ctrl: boolean }): void => {
-    if (drawToMask) {
-      commitLassoMask(ctx, polygon, modifiers.ctrl ? 'subtract' : ctx.stores.lassoOptions.get().maskMode);
-      return;
-    }
+  const commit = (
+    ctx: ToolContext,
+    polygon: readonly Vec2[],
+    modifiers: { shift: boolean; alt: boolean; ctrl: boolean }
+  ): void => {
     const first = polygon[0];
     const second = polygon.find((point) => point.x !== first?.x || point.y !== first?.y);
     // A line has no fill, but signed area alone would also reject valid self-crossing outlines.
@@ -116,13 +116,16 @@ export const createLassoTool = (id: 'lasso' | 'maskLasso' = 'lasso'): Tool => {
       !second ||
       !polygon.some(
         (point) => (second.x - first.x) * (point.y - first.y) !== (second.y - first.y) * (point.x - first.x)
-      ) ||
-      !ctx.commitSelection
+      )
     ) {
       return;
     }
+    if (drawToMask) {
+      commitLassoMask(ctx, polygon, modifiers.ctrl ? 'subtract' : ctx.stores.lassoOptions.get().maskMode);
+      return;
+    }
     const bounds = polygonBounds(polygon);
-    ctx.commitSelection({
+    ctx.commitSelection?.({
       bounds,
       op: selectionOpFor(modifiers, ctx.stores.lassoOptions.get().mode),
       path: ctx.createPath2D(polygonToSvgPath(polygon)),
@@ -204,7 +207,7 @@ export const createLassoTool = (id: 'lasso' | 'maskLasso' = 'lasso'): Tool => {
       }
 
       session.pressed = true;
-      if (pressPolyline(ctx, session, input) === 'close') {
+      if (pressPolyline(ctx, session, input, input.modifiers.shift) === 'close') {
         if (drawToMask) {
           session.closing = input.modifiers;
         } else {
@@ -219,7 +222,7 @@ export const createLassoTool = (id: 'lasso' | 'maskLasso' = 'lasso'): Tool => {
         return;
       }
       if (session.kind === 'polygon') {
-        if (movePolyline(ctx, session, input)) {
+        if (movePolyline(ctx, session, input, input.modifiers.shift)) {
           ctx.updateCursor();
         }
       } else {

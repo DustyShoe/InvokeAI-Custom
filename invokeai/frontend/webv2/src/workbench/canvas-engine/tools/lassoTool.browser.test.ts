@@ -79,7 +79,7 @@ const harness = (mask: CanvasLayerContract, prefill = false) => {
     }
     return entry.surface.ctx.getImageData(x - entry.rect.x, y - entry.rect.y, 1, 1).data[3];
   };
-  return { alphaAt, ctx, draw, strokeEdit };
+  return { alphaAt, ctx, draw, strokeEdit, tool };
 };
 
 describe('lasso direct inpaint mask pixels', () => {
@@ -116,6 +116,19 @@ describe('lasso direct inpaint mask pixels', () => {
     expect(h.alphaAt(25, 55)).toBe(0);
     expect(h.alphaAt(90, 40)).toBe(255);
     expect(h.strokeEdit.record.commits).toHaveLength(1);
+  });
+
+  it('keeps the existing mask when a Replace polygon has no enclosed area', () => {
+    const h = harness(layerContract('mask', 'inpaint_mask'), true);
+    const { lassoOptions } = h.ctx.stores;
+    lassoOptions.set({ ...lassoOptions.get(), maskMode: 'replace', shape: 'polygon' });
+    for (const point of [pointer(20, 20, 0), pointer(40, 40, 1000), pointer(60, 60, 2000)]) {
+      h.tool.onPointerDown?.(h.ctx, point);
+      h.tool.onPointerUp?.(h.ctx, point);
+    }
+    h.tool.onKeyCommand?.(h.ctx, 'apply');
+    expect(h.alphaAt(40, 30)).toBe(255);
+    expect(h.strokeEdit.record.commits).toHaveLength(0);
   });
 
   it('refuses a locked enabled mask without changing pixels or history', () => {
