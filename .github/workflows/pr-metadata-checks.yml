@@ -30,11 +30,11 @@ jobs:
   pr-metadata-checks:
     # Bots (dependabot, release automation) do not follow the PR template.
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 3 # expected run time: <30 s
     steps:
       - name: checkout
-        uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a # v1.8.1
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
 
