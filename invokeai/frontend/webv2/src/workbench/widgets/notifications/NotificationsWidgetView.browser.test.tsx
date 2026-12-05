@@ -148,6 +148,8 @@ afterEach(async () => {
 
 describe('notifications widget', () => {
   it('shows each notice in the current language with its repeats, age and the buttons its toast offered', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
     const failure = {
       actions: [
         { itemId: 41, kind: 'reveal-queue-item' },
