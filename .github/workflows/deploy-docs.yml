@@ -22,13 +22,14 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     outputs:
       docs: ${{ steps.manual.outputs.docs || steps.filter.outputs.docs }}
     steps:
       - name: checkout
-        uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a # v1.8.1
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       # Deploy-branch pushes always rebuild: with cancel-in-progress, a later push that skipped
@@ -67,12 +68,13 @@ jobs:
         github.event.pull_request.draft == false &&
         needs.changes.outputs.docs == 'true') ||
       (github.event_name == 'push' && needs.changes.outputs.docs == 'true')
-    runs-on: blacksmith-4vcpu-ubuntu-2204
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - name: checkout
-        uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a # v1.8.1
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
+          persist-credentials: false
           # Full history: each page's "Updated" date comes from its last commit.
           fetch-depth: 0
 
