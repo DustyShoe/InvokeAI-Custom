@@ -128,7 +128,7 @@ jobs:
             dedupe: true
             github-env: $GITHUB_ENV
             pytest-workers: logical
-            timeout-minutes: 45
+            timeout-minutes: 60
           - platform: windows-cpu
             os: windows-2025
             dedupe: true
