@@ -11,13 +11,13 @@ import { WhatsNewDialog } from './WhatsNewDialog';
 import * as store from './whatsNewStore';
 
 type Snapshot = {
-  preferences: { whatsNewSeenVersion: string | null };
+  preferences: { betaNoticeAcknowledged: boolean; whatsNewSeenVersion: string | null };
   status: 'idle' | 'ready';
 };
 
 const settings = vi.hoisted(() => ({
   snapshot: {
-    preferences: { whatsNewSeenVersion: null },
+    preferences: { betaNoticeAcknowledged: true, whatsNewSeenVersion: null },
     status: 'idle',
   } as Snapshot,
   listeners: new Set<() => void>(),
@@ -100,7 +100,7 @@ describe('WhatsNewDialog with a slow version read', () => {
   });
 
   it('does not reopen notes closed by hand when the version arrives late', async () => {
-    await setSnapshot(ready({ whatsNewSeenVersion: '6.14.2' }));
+    await setSnapshot(ready({ betaNoticeAcknowledged: true, whatsNewSeenVersion: '6.14.2' }));
 
     void store.loadAppVersion();
     await act(() => store.openWhatsNew());

@@ -1,4 +1,4 @@
-import { Box, chakra, HStack, Icon, Stack, Text } from '@chakra-ui/react';
+import { Box, HStack, Icon, Stack, Text } from '@chakra-ui/react';
 import { getModelTypeLabel } from '@features/models/core/taxonomy';
 import { useInstallProgress } from '@features/models/data/installsStore';
 import { useModelsSelector } from '@features/models/data/modelsStore';
@@ -17,7 +17,6 @@ import {
   CheckIcon,
   CircleStopIcon,
   ClockIcon,
-  ExternalLinkIcon,
   LockIcon,
   MinusIcon,
   PauseIcon,
@@ -39,8 +38,8 @@ import {
   getInstallJobDisplayName,
   getInstallJobSourceLabel,
   getProblemDownloadParts,
-  getUnauthorizedPresentation,
   isActiveRowStatus,
+  isHuggingFaceSource,
   isSettledRowStatus,
   resolveInstallProgress,
   STATUS_PRESENTATION,
@@ -75,7 +74,6 @@ export const InstallJobRow = ({ row }: { row: InstallQueueRow }) => {
   const cancel = useConfirmedInstallCancel(job, progress, actions.cancel);
   const displayName = getInstallJobDisplayName(job);
   const sourceLabel = getInstallJobSourceLabel(job);
-  const unauthorized = status === 'unauthorized' ? getUnauthorizedPresentation(job) : null;
   const problemParts = getProblemDownloadParts(job);
   const typeLabel = job.config_out?.type ? getModelTypeLabel(job.config_out.type) : null;
   const caption = useInstallProgressCaption({ progress, queuePosition, status, typeLabel });
@@ -111,26 +109,11 @@ export const InstallJobRow = ({ row }: { row: InstallQueueRow }) => {
           {status === 'failed' && job.error ? (
             <ManagerQueueErrorDetail message={job.error} reason={job.error_reason} />
           ) : null}
-          {unauthorized ? (
+          {status === 'unauthorized' ? (
             <HStack align="baseline" flexWrap="wrap" gap="1.5" pt="0.5">
               <Text color="fg" fontSize="xs">
-                {t(unauthorized.messageKey)}
+                {t(isHuggingFaceSource(job) ? 'models.gatedRepoMessage' : 'models.accessTokenRequiredMessage')}
               </Text>
-              {unauthorized.repoUrl ? (
-                <chakra.a
-                  alignItems="center"
-                  display="inline-flex"
-                  fontSize="xs"
-                  gap="1"
-                  href={unauthorized.repoUrl}
-                  rel="noreferrer"
-                  target="_blank"
-                  textDecoration="underline"
-                >
-                  {t('models.openRepoPage')}
-                  <Icon as={ExternalLinkIcon} boxSize="3" flexShrink={0} />
-                </chakra.a>
-              ) : null}
               <Button
                 fontSize="xs"
                 h="auto"

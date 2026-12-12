@@ -4,12 +4,8 @@ Test model loading
 
 from pathlib import Path
 
-import pytest
-
 from invokeai.app.services.model_manager import ModelManagerServiceBase
 from invokeai.backend.textual_inversion import TextualInversionModelRaw
-
-pytestmark = pytest.mark.usefixtures("stable_host_headroom")
 
 
 def test_loading(mm2_model_manager: ModelManagerServiceBase, embedding_file: Path):
