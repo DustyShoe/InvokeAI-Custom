@@ -4,6 +4,7 @@ import { useExitPresence } from '@platform/react/useExitRetainedValue';
 import { AppToaster } from '@platform/ui/toaster';
 import { RouterProvider } from '@tanstack/react-router';
 import { system } from '@theme/system';
+import { useWorkbenchSettingsSelector } from '@workbench/settings/store';
 import { useWhatsNew } from '@workbench/shell/useWhatsNew';
 import { lazy, Suspense } from 'react';
 
@@ -11,6 +12,25 @@ import { FeatureHintsAdapterProvider } from './FeatureHintsProvider';
 import { I18nController } from './I18nController';
 import { router } from './router';
 import { ThemeController } from './ThemeController';
+
+const BetaNoticeDialog = lazy(() =>
+  import('@workbench/shell/BetaNoticeDialog').then((module) => ({ default: module.BetaNoticeDialog }))
+);
+
+/** Load the beta notice only for accounts that have not dismissed it. */
+const BetaNoticeGate = () => {
+  const isDue = useWorkbenchSettingsSelector(
+    (snapshot) => snapshot.status === 'ready' && !snapshot.preferences.betaNoticeAcknowledged
+  );
+  // Stays mounted through the close animation instead of vanishing on dismissal.
+  const dialog = useExitPresence(isDue);
+
+  return dialog.isMounted ? (
+    <Suspense fallback={null}>
+      <BetaNoticeDialog onExitComplete={dialog.release} />
+    </Suspense>
+  ) : null;
+};
 
 const WhatsNewDialog = lazy(() =>
   import('@workbench/shell/WhatsNewDialog').then((module) => ({ default: module.WhatsNewDialog }))
@@ -35,6 +55,7 @@ export const App = () => (
       <ThemeController />
       <I18nController />
       <AppToaster />
+      <BetaNoticeGate />
       <WhatsNewGate />
       <FeatureHintsAdapterProvider>
         <RouterProvider router={router} />
