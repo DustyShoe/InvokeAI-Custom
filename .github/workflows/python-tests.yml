@@ -175,20 +175,6 @@ jobs:
           persist-credentials: false
           lfs: ${{ github.event.repository.private }}
 
-      - name: restore LFS cache
-        if: ${{ env.MERGE_QUEUE_VERIFIED != 'true' && !github.event.repository.private }}
-        uses: actions/cache@v5
-        with:
-          path: .git/lfs
-          # Checkout leaves LFS pointer files, so their hash is the content key.
-          key: lfs-${{ hashFiles('tests/test_model_probe/stripped_models/**', 'tests/model_identification/stripped_models/**') }}
-          restore-keys: lfs-
-
-      - name: pull LFS files
-        if: ${{ env.MERGE_QUEUE_VERIFIED != 'true' && !github.event.repository.private }}
-        run: git lfs pull
-        shell: bash
-
       - name: skip, passed in the merge queue
         if: ${{ env.MERGE_QUEUE_VERIFIED == 'true' }}
         run: echo "This job passed on this commit in the merge queue; the 'merge queue results' job lists the run."
@@ -247,6 +233,20 @@ jobs:
               - 'pins.json'
               # test_check_pr_metadata.py parses the template as a body.
               - '.github/pull_request_template.md'
+
+      - name: restore LFS cache
+        if: ${{ !github.event.repository.private && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
+        uses: actions/cache@v5
+        with:
+          path: .git/lfs
+          # Checkout leaves LFS pointer files, so their hash is the content key.
+          key: lfs-${{ hashFiles('tests/test_model_probe/stripped_models/**', 'tests/model_identification/stripped_models/**') }}
+          restore-keys: lfs-
+
+      - name: pull LFS files
+        if: ${{ !github.event.repository.private && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
+        run: git lfs pull
+        shell: bash
 
       - name: setup uv
         if: ${{ steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true }}
@@ -351,6 +351,7 @@ jobs:
           python-version: cpython-3.12-windows-aarch64-none
 
       - name: prepare the ARM64 runner
+        shell: pwsh
         # The imageio-ffmpeg sdist bundles no ffmpeg binary; the video tests find one on PATH. Chocolatey's
         # package is an x64 build, which Windows on ARM runs under emulation.
         run: |
