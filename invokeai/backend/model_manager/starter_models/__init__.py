@@ -115,6 +115,8 @@ from invokeai.backend.model_manager.starter_models.external import (
     gemini_3_1_flash_image_preview,
     gemini_flash_image,
     gemini_pro_image_preview,
+    minimax_api_h3_image,
+    minimax_api_h3_image_highspeed,
     openai_dall_e_3,
     openai_gpt_image_1,
     openai_gpt_image_1_5,
@@ -363,6 +365,7 @@ from invokeai.backend.model_manager.starter_models.sdxl import (
     union_cnet_sdxl,
 )
 from invokeai.backend.model_manager.starter_models.sdxl_refiner import sdxl_refiner
+from invokeai.backend.model_manager.starter_models.sensenova import sensenova_u16_8b_mot
 from invokeai.backend.model_manager.starter_models.types import (
     StarterModel,
     StarterModelBundle,
@@ -633,6 +636,7 @@ STARTER_MODELS: list[StarterModel] = [
     qwen3_vl_encoder_8b_gguf_q8_0,
     qwen3_vl_vision_tower_4b,
     qwen3_vl_vision_tower_8b,
+    sensenova_u16_8b_mot,
     moss_image_base,
     moss_image_sft,
     moss_image_base_single_file,
@@ -707,6 +711,8 @@ STARTER_MODELS: list[StarterModel] = [
     atlascloud_hidream_o1_1_5,
     atlascloud_grok_imagine_image_2,
     atlascloud_nano_banana_2,
+    minimax_api_h3_image,
+    minimax_api_h3_image_highspeed,
     openai_gpt_image_2,
     openai_gpt_image_1_5,
     openai_gpt_image_1,
