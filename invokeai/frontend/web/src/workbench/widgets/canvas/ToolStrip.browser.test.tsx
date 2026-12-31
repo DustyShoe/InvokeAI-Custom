@@ -309,6 +309,26 @@ describe('tool strip family slots', () => {
     await expect.poll(() => document.activeElement).toBe(shape);
   });
 
+  it('uses the physical key in the open menu after the input layout changes', async () => {
+    const extensions = createExtensionRegistry();
+    const source = { instanceId: 'canvas', projectId: 'project-1', region: 'center', typeId: 'canvas' } as const;
+    for (const [id, key] of [
+      ['canvas.tool.marquee', 'a'],
+      ['canvas.tool.lasso', 'q'],
+    ] as const) {
+      extensions.hotkeys.register({ commandId: id, defaultKeys: [key], id, source, title: id });
+    }
+    workbench.extensions = extensions;
+    const fake = await renderStrip();
+    await openByContextMenu((await button('Marquee select').element()) as HTMLElement);
+    const target = await menu().element();
+    await act(() => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyQ', key: 'a' }));
+    });
+    expect(fake.activeTool).toBe('lasso');
+    await expect.element(menu()).not.toBeInTheDocument();
+  });
+
   it('chooses an entry by the binding its keycaps show, remaps included, and closes the menu', async () => {
     accountLifecycle.activate('tool-strip-test');
     await patchWorkbenchPreferences({

@@ -24,6 +24,7 @@ import { createExternalStore } from '@platform/state/externalStore';
 import { createSingleFlight } from '@platform/state/singleFlight';
 import { isPromptFontSize } from '@theme/scale';
 import { DEFAULT_THEME_ID, resolveWorkbenchThemeId } from '@theme/themes';
+import { isKeyboardLayout } from '@workbench/hotkeys/physical';
 import { deleteClientStateValue, getClientStateValue, setClientStateValue } from '@workbench/projects/api';
 import { fetchSessionBlob } from '@workbench/projects/session';
 import { DEFAULT_SELECT_OBJECT_AUTO_UPDATE } from '@workbench/settings/contracts';
@@ -46,6 +47,7 @@ export const DEFAULT_PREFERENCES: WorkbenchPreferences = {
   canvasToolMemory: {},
   confirmImageDeletion: true,
   controlModelMemory: {},
+  hotkeyLayout: 'us',
   customHotkeys: {},
   developerConsoleOutputEnabled: false,
   developerLogEnabled: true,
@@ -441,6 +443,10 @@ type WorkbenchPreferencesInput = Omit<
   workflowLibraryThumbnailFit?: unknown;
 };
 
+const normalizeHotkeyLayout = (value: unknown): WorkbenchPreferences['hotkeyLayout'] => {
+  return isKeyboardLayout(value) ? value : 'us';
+};
+
 export const normalizeWorkbenchPreferences = (preferences?: WorkbenchPreferencesInput): WorkbenchPreferences => ({
   antialiasProgressImages: preferences?.antialiasProgressImages === true,
   aspectRatioPresets: normalizeAspectRatioPresetRecords(preferences?.aspectRatioPresets),
@@ -454,6 +460,7 @@ export const normalizeWorkbenchPreferences = (preferences?: WorkbenchPreferences
       ? preferences.confirmImageDeletion
       : DEFAULT_PREFERENCES.confirmImageDeletion,
   controlModelMemory: normalizeControlModelMemory(preferences?.controlModelMemory),
+  hotkeyLayout: normalizeHotkeyLayout(preferences?.hotkeyLayout),
   customHotkeys: normalizeCustomHotkeys(preferences?.customHotkeys),
   developerLogEnabled:
     typeof preferences?.developerLogEnabled === 'boolean'

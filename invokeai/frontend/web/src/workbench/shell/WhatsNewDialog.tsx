@@ -6,6 +6,10 @@ import { useAuthSession } from '@features/identity';
 import { DOCS_URL, getReleaseNotesUrl } from '@platform/runtime/appMetadata';
 import { Button, CloseButton } from '@platform/ui';
 import { Dialog } from '@platform/ui/Dialog';
+import { firstPartyHotkeyCatalog } from '@workbench/hotkeys/catalog';
+import { mergeHotkeyCatalog, useExtensionHotkeyDefinitions } from '@workbench/hotkeys/extensionHotkeys';
+import { HotkeyLayoutSelector } from '@workbench/settings/HotkeyLayoutSelector';
+import { openWorkbenchSettings } from '@workbench/settings/settingsDialogStore';
 import { patchWorkbenchPreferences } from '@workbench/settings/store';
 import {
   BookOpenIcon,
@@ -16,7 +20,7 @@ import {
   ScrollTextIcon,
   UsersIcon,
 } from 'lucide-react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useWhatsNew } from './useWhatsNew';
@@ -55,8 +59,16 @@ const HIGHLIGHTS: readonly { descriptionKey: string; icon: LucideIcon; multiuser
 const readItems = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string') : [];
 
-export const WhatsNewDialog = ({ onExitComplete }: { onExitComplete?: () => void }) => {
+export const WhatsNewDialog = ({
+  onExitComplete,
+  onOpenHotkeys,
+}: {
+  onExitComplete?: () => void;
+  onOpenHotkeys?: () => void;
+}) => {
   const { t } = useTranslation();
+  const contributedHotkeys = useExtensionHotkeyDefinitions();
+  const catalog = useMemo(() => mergeHotkeyCatalog(firstPartyHotkeyCatalog, contributedHotkeys), [contributedHotkeys]);
   const { isOpen, isUnseen, version } = useWhatsNew();
   const isMultiuser = useAuthSession().multiuserEnabled;
   const highlights = HIGHLIGHTS.filter((highlight) => isMultiuser || !highlight.multiuser);
@@ -85,6 +97,14 @@ export const WhatsNewDialog = ({ onExitComplete }: { onExitComplete?: () => void
     [isUnseen, version]
   );
 
+  const openHotkeys = useCallback(() => {
+    handleOpenChange({ open: false });
+    if (onOpenHotkeys) {
+      onOpenHotkeys();
+    } else {
+      openWorkbenchSettings('hotkeys');
+    }
+  }, [handleOpenChange, onOpenHotkeys]);
   return (
     <Dialog.Root
       initialFocusEl={getInitialFocusEl}
@@ -98,7 +118,7 @@ export const WhatsNewDialog = ({ onExitComplete }: { onExitComplete?: () => void
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner>
-          <Dialog.Content ref={contentRef} overflow="hidden">
+          <Dialog.Content ref={contentRef} overflow="visible">
             <Dialog.Header justifyContent="center" pb="4" pt="8">
               <VStack gap="3">
                 <Image alt="" boxSize="24" draggable={false} src={v7LogoUrl} />
@@ -163,19 +183,32 @@ export const WhatsNewDialog = ({ onExitComplete }: { onExitComplete?: () => void
                 ) : null}
               </Stack>
             </Dialog.Body>
-            <Dialog.Footer borderColor="border.subtle" borderTopWidth="1px" px="6" py="3">
-              <Button asChild variant="outline">
-                <Link href={DOCS_URL} rel="noreferrer" target="_blank">
-                  <BookOpenIcon aria-hidden />
-                  {t('whatsNew.readTheDocs')}
-                </Link>
-              </Button>
-              <Button asChild variant="solid">
-                <Link href={getReleaseNotesUrl(version)} rel="noreferrer" target="_blank">
-                  <ScrollTextIcon aria-hidden />
-                  {t('whatsNew.readReleaseNotes')}
-                </Link>
-              </Button>
+            <Dialog.Footer
+              alignItems="flex-start"
+              flexWrap="wrap"
+              gap="2"
+              borderColor="border.subtle"
+              borderTopWidth="1px"
+              px="4"
+              py="3"
+            >
+              {isOpen && (
+                <HotkeyLayoutSelector catalog={catalog} label={t('hotkeys.keyboardLayout')} onConflicts={openHotkeys} />
+              )}
+              <Flex flexWrap="wrap" justify="flex-end" gap="1.5" ms="auto" maxW="full">
+                <Button asChild size="md" textStyle="md" px="2" color="fg" variant="outline">
+                  <Link href={DOCS_URL} rel="noreferrer" target="_blank">
+                    <BookOpenIcon aria-hidden />
+                    {t('whatsNew.readTheDocs')}
+                  </Link>
+                </Button>
+                <Button asChild size="md" textStyle="md" px="2" variant="solid">
+                  <Link href={getReleaseNotesUrl(version)} rel="noreferrer" target="_blank">
+                    <ScrollTextIcon aria-hidden />
+                    {t('whatsNew.readReleaseNotes')}
+                  </Link>
+                </Button>
+              </Flex>
             </Dialog.Footer>
             <Dialog.CloseTrigger asChild>
               <CloseButton />
