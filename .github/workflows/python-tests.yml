@@ -56,11 +56,7 @@ jobs:
   reusable-results:
     name: 'reusable test results'
     if: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && inputs.always_run != true }}
-    # The matrix and the database jobs wait for this job; the ARM64 jobs run beside it and are never reused. In the
-    # queue the wait for its runner therefore delays the required lanes, and `timeout-minutes` does not bound that
-    # wait. There this job and the reused lanes take a Blacksmith runner, which starts within seconds; GitHub's free
-    # runners can take minutes. A push holds up no merge and takes a free one.
-    runs-on: ${{ github.event_name == 'merge_group' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     # A failed lookup must not fail the run; the jobs then test as usual.
     continue-on-error: true
@@ -110,29 +106,26 @@ jobs:
           - windows-ffmpeg
         include:
           - platform: linux-cpu
-            os: blacksmith-4vcpu-ubuntu-2404
+            os: ubuntu-24.04
             extra-index-url: 'https://download.pytorch.org/whl/cpu'
             github-env: $GITHUB_ENV
             pytest-workers: logical
-            timeout-minutes: 30
+            cuda: true
+            timeout-minutes: 45
           - platform: macos-default
-            os: blacksmith-6vcpu-macos-15
+            os: macos-15
             github-env: $GITHUB_ENV
             pytest-workers: logical
             timeout-minutes: 30
           - platform: windows-cpu
-            os: blacksmith-8vcpu-windows-2025
+            os: windows-2025
             github-env: $env:GITHUB_ENV
             pytest-workers: logical
-            # This runner is Windows Server 2025 Core, which lacks the Video for Windows DLLs
-            # (AVICAP32, MSVFW32) every standard Windows ffmpeg build links against, so ffmpeg
-            # cannot start here. The `ffmpeg` tests run in windows-ffmpeg instead.
             # Windows installs linux's dependency set, so a `platform_independent` test cannot fail differently
             # here than on linux, which runs it. macOS runs a different torch without bitsandbytes and keeps them.
             pytest-markers: 'not slow and not platform_independent and not ffmpeg'
-            prepare-server-core: true
-            # Job takes 10-15 min (runner prep ~3.5, pytest startup ~2, tests ~5-8); 30 leaves linux's and macOS's room.
-            timeout-minutes: 30
+            cuda: true
+            timeout-minutes: 45
           - platform: windows-ffmpeg
             os: windows-2022
             github-env: $env:GITHUB_ENV
@@ -146,8 +139,8 @@ jobs:
             # of checkout and install, plus margin.
             timeout-minutes: 15
     name: 'py${{ matrix.python-version }}: ${{ matrix.platform }}'
-    runs-on: "${{ fromJSON(needs.reusable-results.outputs.verified || '{}')[format('py{0}: {1}', matrix.python-version, matrix.platform)] && (github.event_name == 'merge_group' && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-24.04') || matrix.os }}"
-    # Per platform: expected run time is 8-14 min on linux and macos. See the matrix for windows.
+    runs-on: "${{ fromJSON(needs.reusable-results.outputs.verified || '{}')[format('py{0}: {1}', matrix.python-version, matrix.platform)] && 'ubuntu-24.04' || matrix.os }}"
+    # Linux and Windows CPU lanes also download and test the CUDA wheels after the full suite.
     timeout-minutes: ${{ matrix.timeout-minutes }}
     env:
       PIP_USE_PEP517: '1'
@@ -166,7 +159,9 @@ jobs:
         if: ${{ env.REUSED_FROM == '' }}
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
+          lfs: ${{ github.event.repository.private }}
 
       - name: reuse the tests of identical content
         if: ${{ env.REUSED_FROM != '' }}
@@ -226,7 +221,7 @@ jobs:
               - '.github/pull_request_template.md'
 
       - name: restore LFS cache
-        if: ${{ steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true }}
+        if: ${{ !github.event.repository.private && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
         uses: actions/cache@v5
         with:
           path: .git/lfs
@@ -235,7 +230,7 @@ jobs:
           restore-keys: lfs-
 
       - name: pull LFS files
-        if: ${{ steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true }}
+        if: ${{ !github.event.repository.private && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
         run: git lfs pull
         shell: bash
 
@@ -253,23 +248,6 @@ jobs:
           UV_INDEX: ${{ matrix.extra-index-url }}
         run: uv sync --no-progress --locked --extra test
 
-      # Windows Server Core lacks two things the suite imports. The non-headless opencv build needs
-      # Media Foundation at `import cv2`; the feature installs in ~30 s without a reboot. There is
-      # no audio stack either, so `import sounddevice` raises PortAudioError, which mediapipe does
-      # not catch (only ImportError/OSError). Removing the module turns that into the ImportError
-      # mediapipe falls back on. No test needs a real audio device.
-      - name: prepare server core
-        shell: pwsh
-        if: ${{ matrix.prepare-server-core && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
-        run: |
-          $result = Install-WindowsFeature -Name Server-Media-Foundation
-          Write-Output "Success: $($result.Success)  RestartNeeded: $($result.RestartNeeded)"
-          $result.FeatureResult | Format-Table -AutoSize | Out-String | Write-Output
-          if (-not $result.Success) { throw 'Installing Server-Media-Foundation failed' }
-          Remove-Item .venv\Lib\site-packages\sounddevice.py
-          uv run --no-sync python -c "import cv2, mediapipe; print(cv2.__version__, mediapipe.__version__)"
-          if ($LASTEXITCODE -ne 0) { throw 'cv2 or mediapipe still fails to import after preparing the runner' }
-
       # The name states the tested commit; `reusable-results` reads it as evidence.
       - name: run pytest on ${{ github.sha }}
         if: ${{ steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true }}
@@ -278,6 +256,37 @@ jobs:
         # one worker per vCPU is the right level where the runner has the headroom for it. The
         # matrix carries the count, because windows-ffmpeg needs a lower one.
         run: uv run --no-sync pytest -n ${{ matrix.pytest-workers }} --max-worker-restart=0 -m "${{ matrix.pytest-markers || 'not slow' }}"
+
+      - name: install locked CUDA packages
+        if: ${{ matrix.cuda == true && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
+        # Reuse the environment without caching the large CUDA wheels.
+        run: >-
+          uv sync --no-progress --no-cache --locked --extra test --extra cuda
+
+      - name: verify CUDA package versions
+        if: ${{ matrix.cuda == true && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
+        run: >-
+          uv run --no-sync python -c "import importlib.metadata as m, platform, torch, torchvision;
+          assert torch.__version__ == '2.14.1+cu130', torch.__version__;
+          assert torchvision.__version__ == '0.29.1+cu130', torchvision.__version__;
+          assert torch.version.cuda == '13.0', torch.version.cuda;
+          name, version = ('triton-windows', '3.8.0.post29') if platform.system() == 'Windows' else ('triton', '3.8.0');
+          assert m.version(name) == version, (name, m.version(name));
+          print(torch.__version__, torchvision.__version__, 'triton ok')"
+
+      - name: run CUDA wheel pytest
+        if: ${{ matrix.cuda == true && (steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true) }}
+        # These runners exercise the CUDA wheels on CPU. Hardware tests use the slow marker.
+        run: >-
+          uv run --no-sync pytest -q -m "not slow and not ffmpeg"
+          tests/backend/quantization
+          tests/backend/ltx2/test_nvfp4_attention.py
+          tests/backend/ltx2/test_nvfp4_projection_guards.py
+          tests/backend/model_manager/load/test_ltx2_loader.py
+          tests/backend/model_manager/load/test_krea2_nvfp4_loader.py
+          tests/backend/model_manager/load/test_z_image_loader_boundaries.py
+          tests/backend/model_manager/load/test_tiny_autoencoder_loader.py
+          tests/backend/model_manager/model_loading/test_model_load.py
 
   # Decides whether the ARM64 jobs run: always with `always_run`; otherwise for every change the matrix's Python
   # filter matches, on every event. ARM64 has failures of its own that no other platform shows.
@@ -292,6 +301,7 @@ jobs:
         if: ${{ inputs.always_run != true }}
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: check for changed python files
@@ -333,8 +343,10 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          lfs: ${{ github.event.repository.private }}
 
       - name: restore LFS cache
+        if: ${{ !github.event.repository.private }}
         uses: actions/cache@v5
         with:
           path: .git/lfs
@@ -343,6 +355,7 @@ jobs:
           restore-keys: lfs-
 
       - name: pull LFS files
+        if: ${{ !github.event.repository.private }}
         run: git lfs pull
         shell: bash
 
@@ -430,7 +443,7 @@ jobs:
     # name template; a drift only makes the job run.
     # A skipped or failed lookup job tests as usual (see `external-database`).
     if: "${{ !cancelled() && !(fromJSON(needs.reusable-results.outputs.verified || '{}')['py3.12: linux-mysql'] && fromJSON(needs.reusable-results.outputs.verified || '{}')['py3.12: linux-mariadb']) }}"
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       run: ${{ steps.changed-files.outputs.python_any_changed == 'true' || inputs.always_run == true }}
@@ -439,7 +452,23 @@ jobs:
         if: ${{ inputs.always_run != true }}
         uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
+          lfs: ${{ github.event.repository.private }}
+
+      - name: restore LFS cache
+        if: ${{ inputs.always_run != true && !github.event.repository.private }}
+        uses: actions/cache@v5
+        with:
+          path: .git/lfs
+          # Checkout leaves LFS pointer files, so their hash is the content key.
+          key: lfs-${{ hashFiles('tests/test_model_probe/stripped_models/**', 'tests/model_identification/stripped_models/**') }}
+          restore-keys: lfs-
+
+      - name: pull LFS files
+        if: ${{ inputs.always_run != true && !github.event.repository.private }}
+        run: git lfs pull
+        shell: bash
 
       - name: check for changed python files
         if: ${{ inputs.always_run != true }}
@@ -479,7 +508,7 @@ jobs:
             health-cmd: 'mariadb-admin ping -h 127.0.0.1 --silent'
             url: 'mariadb+pymysql://root:invokeai@127.0.0.1:3306'
     name: 'py3.12: linux-${{ matrix.server }}'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       database:
@@ -504,8 +533,10 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          lfs: ${{ github.event.repository.private }}
 
       - name: restore LFS cache
+        if: ${{ !github.event.repository.private }}
         uses: actions/cache@v5
         with:
           path: .git/lfs
@@ -514,6 +545,7 @@ jobs:
           restore-keys: lfs-
 
       - name: pull LFS files
+        if: ${{ !github.event.repository.private }}
         run: git lfs pull
         shell: bash
 
