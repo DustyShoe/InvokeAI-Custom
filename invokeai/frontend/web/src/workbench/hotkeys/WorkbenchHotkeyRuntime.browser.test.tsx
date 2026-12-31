@@ -82,7 +82,12 @@ const contribute = (
 const pressKey = (key: string, target: EventTarget = document.body) =>
   act(async () => {
     target.dispatchEvent(
-      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: `Key${key.toUpperCase()}`, key })
+      new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        code: key.length === 1 ? `Key${key.toUpperCase()}` : key,
+        key,
+      })
     );
     await Promise.resolve();
   });
@@ -123,9 +128,11 @@ beforeEach(async () => {
     typeId: 'gallery',
   };
 
+  contribute('map.bracket', '[', 'instance', floating);
   contribute('map.instance', 'j', 'instance', floating);
   contribute('map.widget', 'k', 'widget', floating);
   contribute('map.window', 'y', 'focused-region', floating);
+  contribute('gallery.letter', 'q', 'instance', docked);
   contribute('gallery.rightRegion', 'y', 'focused-region', docked);
 
   host = document.createElement('div');
@@ -159,6 +166,35 @@ describe('WorkbenchHotkeyRuntime under a floating window', () => {
     await pressKey('y');
 
     expect(ran).toEqual([]);
+  });
+
+  it('runs a widget shortcut once when the same physical key types Cyrillic', async () => {
+    await pressOn('window');
+    await act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'BracketLeft', key: 'х' })
+      );
+    });
+    await act(() => {
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyJ', key: 'о' })
+      );
+    });
+    expect(ran).toEqual(['map.bracket', 'map.instance']);
+  });
+
+  it('does not fall back to a different physical key when the matching widget is out of scope', async () => {
+    const press = () =>
+      act(() => {
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, code: 'KeyJ', key: 'q' })
+        );
+      });
+    await pressOn('window');
+    await press();
+    await pressOn('right');
+    await press();
+    expect(ran).toEqual(['map.instance']);
   });
 
   it('aims key presses outside any widget at the active floating window', async () => {

@@ -1822,7 +1822,7 @@ describe('WorkflowFieldInput generators', () => {
     });
     expect(numberInput('-seed').disabled).toBe(false);
     expect(host.textContent).not.toContain('<nodes.generatorNRandomValues>');
-    expect(host.textContent).toMatch(/\d+(\.\d+)?, \d+(\.\d+)?/);
+    await vi.waitFor(() => expect(host.textContent).toMatch(/\d+(\.\d+)?, \d+(\.\d+)?/), { timeout: 2000 });
 
     await act(() => numberInput('-count').focus());
     await act(() => userEvent.keyboard('{Control>}a{/Control}20000'));

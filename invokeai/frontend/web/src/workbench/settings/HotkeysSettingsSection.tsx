@@ -2,6 +2,7 @@ import type { ListRowProps } from '@platform/ui/list/List';
 import type { ListSection } from '@platform/ui/list/listRows';
 import type { SettingLayer } from '@platform/ui/settings/contracts';
 import type { HotkeyCategory, HotkeyDefinition } from '@workbench/hotkeys';
+import type { KeyboardLayout } from '@workbench/hotkeys/physical';
 
 import { HStack, Icon, Input, InputGroup, Kbd, Stack, Text } from '@chakra-ui/react';
 import { Button, IconButton } from '@platform/ui';
@@ -13,15 +14,18 @@ import {
   firstPartyHotkeyCatalog,
   formatHotkeyForPlatform,
   mergeHotkeyCatalog,
-  normalizeHotkeyString,
-  eventToHotkeyString,
   useExtensionHotkeyDefinitions,
 } from '@workbench/hotkeys';
+import { canHotkeysConflict } from '@workbench/hotkeys/hotkeyPlan';
 import { ShortcutKeyGlyph } from '@workbench/hotkeys/keyGlyphs';
+import { profileShortcut, recordPhysicalShortcut, shortcutIdentity } from '@workbench/hotkeys/physical';
+import { decodeShortcut, encodeShortcut } from '@workbench/hotkeys/shortcutCodec';
 import { patchWorkbenchPreferences, useWorkbenchPreferenceSelector } from '@workbench/settings/store';
 import { CheckIcon, PlusIcon, RotateCcwIcon, SearchIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { HotkeyLayoutSelector } from './HotkeyLayoutSelector';
 
 type HotkeyConflict = { hotkey: HotkeyDefinition; title: string };
 
@@ -62,7 +66,7 @@ const NO_MATCHES_ICON = <Icon as={SearchIcon} />;
 
 const getEntryKey = (entry: HotkeyEntry): string => entry.hotkey.id;
 
-const normalizeKeys = (keys: string[]): string[] => keys.map(normalizeHotkeyString).filter(Boolean);
+const nonEmptyKeys = (keys: string[]): string[] => keys.filter(Boolean);
 
 const titleFromId = (id: string): string =>
   id
@@ -100,57 +104,31 @@ const shadows = (narrow: HotkeyDefinition, broad: HotkeyDefinition): boolean =>
   getScopeRank(narrow) > getScopeRank(broad) &&
   (broad.scope.kind === 'global' || broad.scope.kind === 'focused-region');
 
-const canScopesOverlap = (left: HotkeyDefinition, right: HotkeyDefinition): boolean => {
-  if (!!left.preferWhenAvailable !== !!right.preferWhenAvailable) {
-    return false;
-  }
-  if (getScopeRank(left) !== getScopeRank(right)) {
-    return false;
-  }
-
-  if (left.scope.kind === 'global' && right.scope.kind === 'global') {
-    return true;
-  }
-
-  if (left.scope.kind === 'widget' && right.scope.kind === 'widget') {
-    const rightTypeIds = right.scope.typeIds;
-
-    return left.scope.typeIds.some((typeId) => rightTypeIds.includes(typeId));
-  }
-
-  if (left.scope.kind === 'instance' && right.scope.kind === 'instance') {
-    return left.scope.instanceId === right.scope.instanceId;
-  }
-
-  if (left.scope.kind === 'focused-region' && right.scope.kind === 'focused-region') {
-    const { floatingInstanceId: leftWindow, region: leftRegion } = left.scope;
-    const { floatingInstanceId: rightWindow, region: rightRegion } = right.scope;
-
-    // A shortcut for any focused region meets every other; one for a floating window meets only that window's.
-    if ((!leftRegion && !leftWindow) || (!rightRegion && !rightWindow)) {
-      return true;
-    }
-
-    return leftWindow || rightWindow ? leftWindow === rightWindow : leftRegion === rightRegion;
-  }
-
-  return false;
+const identity = (value: string, layout: KeyboardLayout): string | undefined => {
+  const saved = decodeShortcut(value);
+  const binding = typeof saved === 'string' ? profileShortcut(saved, layout) : saved;
+  return 'code' in binding ? shortcutIdentity(binding) : undefined;
 };
 
 const buildConflictMap = (
   catalog: HotkeyDefinition[],
-  customHotkeys: Record<string, string[]>
+  customHotkeys: Record<string, string[]>,
+  layout: KeyboardLayout
 ): Map<string, HotkeyConflict[]> => {
   const conflicts = new Map<string, HotkeyConflict[]>();
 
   for (const hotkey of catalog) {
-    const effectiveKeys = normalizeKeys(customHotkeys[hotkey.id] ?? hotkey.defaultKeys);
+    const effectiveKeys = nonEmptyKeys(customHotkeys[hotkey.id] ?? hotkey.defaultKeys);
 
     for (const key of effectiveKeys) {
-      const entries = conflicts.get(key) ?? [];
+      const physical = identity(key, layout);
+      if (!physical) {
+        continue;
+      }
+      const entries = conflicts.get(physical) ?? [];
 
       entries.push({ hotkey, title: getHotkeyTitle(hotkey) });
-      conflicts.set(key, entries);
+      conflicts.set(physical, entries);
     }
   }
 
@@ -188,7 +166,8 @@ const buildSections = ({
           getHotkeyTitle(hotkey),
           hotkey.description,
           hotkey.id,
-          hotkey.defaultKeys.join(' '),
+          hotkey.defaultKeys.map((key) => formatHotkeyForPlatform(key).join('+')).join(' '),
+          customHotkeys[hotkey.id]?.map((key) => formatHotkeyForPlatform(key).join('+')).join(' '),
         ]
           .filter(Boolean)
           .join(' ')
@@ -199,7 +178,7 @@ const buildSections = ({
 
     sections.push({
       items: hotkeys.map((hotkey) => ({
-        effectiveKeys: normalizeKeys(customHotkeys[hotkey.id] ?? hotkey.defaultKeys),
+        effectiveKeys: nonEmptyKeys(customHotkeys[hotkey.id] ?? hotkey.defaultKeys),
         hotkey,
         isCustomized: isHotkeyCustomized(hotkey, customHotkeys),
       })),
@@ -214,21 +193,30 @@ const buildSections = ({
 export const HotkeysSettingsSection = () => {
   const { t } = useTranslation();
   const customHotkeys = useWorkbenchPreferenceSelector((preferences) => preferences.customHotkeys);
+  const layout = useWorkbenchPreferenceSelector((preferences) => preferences.hotkeyLayout ?? 'us');
   const extensionHotkeys = useExtensionHotkeyDefinitions();
   const [searchTerm, setSearchTerm] = useState('');
   const deferredSearchTerm = useDeferredValue(searchTerm);
-  const catalog = useMemo(() => mergeHotkeyCatalog(firstPartyHotkeyCatalog, extensionHotkeys), [extensionHotkeys]);
+  const definitions = useMemo(() => mergeHotkeyCatalog(firstPartyHotkeyCatalog, extensionHotkeys), [extensionHotkeys]);
+  const catalog = useMemo(
+    () =>
+      definitions.map((definition) => ({
+        ...definition,
+        defaultKeys: definition.defaultKeys.map((key) => encodeShortcut(profileShortcut(key, layout))),
+      })),
+    [definitions, layout]
+  );
   const rows = useMemo(
     () =>
       listRowsFromSections(buildSections({ catalog, customHotkeys, searchTerm: deferredSearchTerm, t }), getEntryKey),
     [catalog, customHotkeys, deferredSearchTerm, t]
   );
-  const conflictMap = useMemo(() => buildConflictMap(catalog, customHotkeys), [catalog, customHotkeys]);
+  const conflictMap = useMemo(() => buildConflictMap(catalog, customHotkeys, layout), [catalog, customHotkeys, layout]);
   const modifiedCount = Object.keys(customHotkeys).length;
 
   const saveHotkey = useCallback(
     (hotkeyId: string, keys: string[]) => {
-      void patchWorkbenchPreferences({ customHotkeys: { ...customHotkeys, [hotkeyId]: normalizeKeys(keys) } });
+      void patchWorkbenchPreferences({ customHotkeys: { ...customHotkeys, [hotkeyId]: nonEmptyKeys(keys) } });
     },
     [customHotkeys]
   );
@@ -246,6 +234,15 @@ export const HotkeysSettingsSection = () => {
   const resetAll = useCallback(() => {
     void patchWorkbenchPreferences({ customHotkeys: {} });
   }, []);
+  const resetAllButton = useMemo(
+    () => (
+      <Button disabled={modifiedCount === 0} size="md" flexShrink="0" variant="outline" onClick={resetAll}>
+        <RotateCcwIcon />
+        {t('hotkeys.resetAll')}
+      </Button>
+    ),
+    [modifiedCount, resetAll, t]
+  );
   const handleSearchChange = useCallback((event: { currentTarget: { value: string } }) => {
     setSearchTerm(event.currentTarget.value);
   }, []);
@@ -259,19 +256,20 @@ export const HotkeysSettingsSection = () => {
         effectiveKeys={entry.effectiveKeys}
         hotkey={entry.hotkey}
         isCustomized={entry.isCustomized}
+        layout={layout}
         positionInSet={rowProps.positionInSet}
         setSize={rowProps.setSize}
         onReset={resetHotkey}
         onSave={saveHotkey}
       />
     ),
-    [conflictMap, resetHotkey, saveHotkey]
+    [conflictMap, layout, resetHotkey, saveHotkey]
   );
 
   return (
     <Stack h="full" minH="0">
-      <HStack justify="space-between" gap="3">
-        <Stack gap="0.5">
+      <HStack align="start" justify="space-between" flexWrap="wrap" gap="3">
+        <Stack gap="0.5" flex="1 1 20rem" minW="0">
           <Text color="fg" fontSize="lg" fontWeight="600">
             {t('hotkeys.title')}
           </Text>
@@ -279,10 +277,9 @@ export const HotkeysSettingsSection = () => {
             {t('hotkeys.description')}
           </Text>
         </Stack>
-        <Button disabled={modifiedCount === 0} variant="outline" onClick={resetAll}>
-          <RotateCcwIcon />
-          {t('hotkeys.resetAll')}
-        </Button>
+        <HStack ms="auto" minW="0" maxW="full">
+          <HotkeyLayoutSelector catalog={definitions} trailingAction={resetAllButton} />
+        </HStack>
       </HStack>
 
       <InputGroup startElement={SEARCH_START_ELEMENT}>
@@ -315,6 +312,7 @@ const HotkeyListRow = ({
   effectiveKeys,
   hotkey,
   isCustomized,
+  layout,
   onReset,
   onSave,
   positionInSet,
@@ -324,6 +322,7 @@ const HotkeyListRow = ({
   effectiveKeys: string[];
   hotkey: HotkeyDefinition;
   isCustomized: boolean;
+  layout: KeyboardLayout;
   onReset: (hotkeyId: string) => void;
   onSave: (hotkeyId: string, keys: string[]) => void;
   positionInSet: number;
@@ -334,11 +333,19 @@ const HotkeyListRow = ({
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const isEditing = editingIndex !== null;
   const isDirty = draftKeys.join('\n') !== effectiveKeys.join('\n');
-  const hasDuplicate = new Set(draftKeys).size !== draftKeys.length;
-  const sameKey = draftKeys
-    .flatMap((key) => conflictMap.get(key) ?? [])
-    .filter((entry) => entry.hotkey.id !== hotkey.id);
-  const conflict = sameKey.find((entry) => canScopesOverlap(hotkey, entry.hotkey));
+  const identities = draftKeys.map((key) => identity(key, layout));
+  const inactive = draftKeys.some((key, index) => Boolean(key) && identities[index] === undefined);
+  const inactiveConflict = draftKeys.some((key) => {
+    const saved = decodeShortcut(key);
+    return typeof saved !== 'string' && 'legacy' in saved && saved.reason === 'conflict';
+  });
+  const comparableIdentities = identities.filter((key) => key !== undefined);
+  const hasDuplicate = new Set(comparableIdentities).size !== comparableIdentities.length;
+  const matchesByKey = identities.map((key) =>
+    key ? (conflictMap.get(key) ?? []).filter((entry) => entry.hotkey.id !== hotkey.id) : []
+  );
+  const sameKey = matchesByKey.flat();
+  const conflict = sameKey.find((entry) => canHotkeysConflict(hotkey, entry.hotkey));
   const contextualOverlap = sameKey.find(
     (entry) =>
       !!hotkey.preferWhenAvailable !== !!entry.hotkey.preferWhenAvailable &&
@@ -351,9 +358,10 @@ const HotkeyListRow = ({
     sameKey.find((entry) => shadows(entry.hotkey, hotkey));
   const showContextualOverlap = contextualOverlap && (hotkey.preferWhenAvailable || (!shadowed && !shadowedBy));
   const canSave = !hasDuplicate && !conflict && (isDirty || isEditing);
-  const defaultKeys = normalizeKeys(hotkey.defaultKeys);
+  const defaultIdentities = hotkey.defaultKeys.map((key) => identity(key, layout));
   const isModified =
-    effectiveKeys.length !== defaultKeys.length || effectiveKeys.some((key) => !defaultKeys.includes(key));
+    effectiveKeys.length !== defaultIdentities.length ||
+    effectiveKeys.some((key) => !defaultIdentities.includes(identity(key, layout)));
 
   const updateDraftKey = useCallback((index: number, key: string) => {
     setDraftKeys((current) => current.map((candidate, candidateIndex) => (candidateIndex === index ? key : candidate)));
@@ -412,6 +420,11 @@ const HotkeyListRow = ({
         <Text color="fg.muted" fontSize="xs" truncate>
           {hotkey.description ?? hotkey.id}
         </Text>
+        {inactive && (
+          <Text color="fg.error" fontSize="xs">
+            {t(inactiveConflict ? 'hotkeys.inactiveConflict' : 'hotkeys.inactiveUnmapped')}
+          </Text>
+        )}
         {conflict ? (
           <Text color="fg.error" fontSize="xs">
             {t('hotkeys.conflictsWith', { title: conflict.title })}
@@ -448,6 +461,11 @@ const HotkeyListRow = ({
                 editingIndex={editingIndex}
                 hotkey={key}
                 index={index}
+                hasIssue={
+                  Boolean(key) &&
+                  (!identities[index] ||
+                    (matchesByKey[index]?.some((entry) => canHotkeysConflict(hotkey, entry.hotkey)) ?? false))
+                }
                 setEditingIndex={setEditingIndex}
                 updateDraftKey={updateDraftKey}
               />
@@ -491,6 +509,7 @@ const HotkeyListRow = ({
 const HotkeyChip = ({
   editing,
   hotkey,
+  hasIssue,
   onCancel,
   onDelete,
   onEdit,
@@ -498,6 +517,7 @@ const HotkeyChip = ({
 }: {
   editing: boolean;
   hotkey: string;
+  hasIssue: boolean;
   onCancel: () => void;
   onDelete: () => void;
   onEdit: () => void;
@@ -518,10 +538,10 @@ const HotkeyChip = ({
         return;
       }
 
-      const nextHotkey = eventToHotkeyString(event);
+      const nextHotkey = recordPhysicalShortcut(event);
 
       if (nextHotkey) {
-        onRecord(nextHotkey);
+        onRecord(encodeShortcut(nextHotkey));
         onCancel();
       }
     };
@@ -559,7 +579,13 @@ const HotkeyChip = ({
   }
 
   return (
-    <Button type="button" onClick={onEdit} variant="outline">
+    <Button
+      colorPalette={hasIssue ? 'red' : undefined}
+      borderColor={hasIssue ? 'border.error' : undefined}
+      type="button"
+      onClick={onEdit}
+      variant="outline"
+    >
       {formatHotkeyForPlatform(hotkey).map((part, index, parts) => (
         <Fragment key={`${part}:${index}`}>
           <Kbd textTransform="lowercase">
@@ -582,6 +608,7 @@ const HotkeyChipItem = ({
   editingIndex,
   hotkey,
   index,
+  hasIssue,
   setEditingIndex,
   updateDraftKey,
 }: {
@@ -590,6 +617,7 @@ const HotkeyChipItem = ({
   editingIndex: number | null;
   hotkey: string;
   index: number;
+  hasIssue: boolean;
   setEditingIndex: (index: number) => void;
   updateDraftKey: (index: number, key: string) => void;
 }) => {
@@ -601,6 +629,7 @@ const HotkeyChipItem = ({
     <HotkeyChip
       editing={editingIndex === index}
       hotkey={hotkey}
+      hasIssue={hasIssue}
       onCancel={cancelChipEdit}
       onDelete={handleDelete}
       onEdit={handleEdit}
