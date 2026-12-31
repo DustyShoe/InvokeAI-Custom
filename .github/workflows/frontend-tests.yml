@@ -13,6 +13,7 @@ on:
   push:
     branches:
       - 'main'
+      - 'custom'
   pull_request:
     types:
       - 'ready_for_review'
@@ -35,7 +36,7 @@ on:
         default: true
 
 # One run per pull request: a new push cancels the superseded run. The PR number is used rather
-# than the head branch, which two forks can share. Pushes to main and merge groups fall back to
+# than the head branch, which two forks can share. Pushes to base branches and merge groups fall back to
 # the run id and never cancel each other. The group names the workflow literally
 # because `github.workflow` is the caller's name inside a reusable workflow, and release.yml calls
 # several of these at once.
@@ -175,11 +176,14 @@ jobs:
       # release version the build embeds, the Node version, the install action and this workflow. Git tree and blob
       # hashes are content hashes, so any change to an input changes the key, and commits that leave them all alone
       # (Python-only ones, for instance) share the reference. Every input is in the change filter above, so the last
-      # main commit that changed one ran this job. The production build imports `invokeai/frontend/api` only for
+      # base-branch commit that changed one ran this job. The production build imports `invokeai/frontend/api` only for
       # types, which architectureWorkflow.test.ts enforces, so it is not an input.
       - name: performance reference key
         id: perf-key
-        if: ${{ (github.event_name == 'pull_request' && github.base_ref == 'main') || (github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: >-
+          ${{ (github.event_name == 'pull_request' && contains(fromJSON('["main","custom"]'), github.base_ref)) ||
+              (github.event_name == 'merge_group' && contains(fromJSON('["refs/heads/main","refs/heads/custom"]'), github.event.merge_group.base_ref)) ||
+              (github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/custom"]'), github.ref)) }}
         env:
           REFERENCE_COMMIT: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
         run: |
@@ -209,9 +213,8 @@ jobs:
           fi
         shell: bash
 
-      # A pull request into main, or a merge group, is compared with measurements of its exact base's inputs.
-      # A missing cache entry means no main run recorded them; measure that base in isolation rather than
-      # compare with an older main's smaller payload. Other events compare against the committed baseline.
+      # Pull requests and merge groups targeting main or custom compare with measurements of their exact base.
+      # On a cache miss, measure that base in isolation. Other events compare against the committed baseline.
       # Candidate gates remain strict in every case.
       - name: restore performance reference
         id: perf-ref
@@ -292,8 +295,8 @@ jobs:
           WEB_PERF_REFERENCE_DIR: ${{ steps.perf-ref.outcome == 'success' && 'artifacts/perf-reference' || '' }}
           WEB_PERF_REFERENCE_LABEL: ${{ steps.perf-ref.outcome == 'success' && format('{0} at base {1}', steps.perf-key.outputs.key, github.event.pull_request.base.sha || github.event.merge_group.base_sha) || '' }}
 
-      # Main records its own measurements even when the gate failed: a main that has outgrown the committed
-      # baseline is still the right thing for a pull request to be compared with. A main job that produced no
+      # A base-branch push records its own measurements even when it exceeds the committed baseline.
+      # A job that produced no
       # reference (a failure before the browser stage) records nothing and says so; pull requests based on it
       # measure that exact base instead. An entry for the same inputs already exists when this commit changed none.
       - name: look up recorded performance reference
@@ -323,7 +326,7 @@ jobs:
 
       # A pull request also keeps the base it measured, so its next push onto the same base reuses it, unless it
       # changed the plumbing that measured it. Caches a pull request saves are visible only to that pull request,
-      # so they cannot stand in for main's references.
+      # so they cannot stand in for the base branch's references.
       - name: save performance reference
         if: ${{ always() && (steps.perf-ref-stage.outputs.ready == 'true' || (github.event_name == 'pull_request' && steps.perf-base-measure.outcome == 'success' && steps.perf-key.outputs.base-plumbing == 'true')) }}
         uses: actions/cache/save@v5
