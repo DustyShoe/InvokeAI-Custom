@@ -1,4 +1,3 @@
-import type { CanvasLayerContract, CanvasLayerSourceContract } from '@workbench/canvas-engine/contracts';
 import type { PlacedSurface, Rect, Vec2 } from '@workbench/canvas-engine/types';
 
 import { isLayerTransparencyLocked } from '@workbench/canvas-engine/document/layerEligibility';
@@ -16,7 +15,7 @@ import { MASK_PAINT_COLOR } from './paintConstants';
 import { MIN_POLYLINE_POINTS } from './polylineSession';
 
 export interface PlacedShape {
-  source: Extract<CanvasLayerSourceContract, { type: 'shape' }>;
+  source: Parameters<typeof drawShapeSource>[1];
   rect: Rect;
 }
 
@@ -36,7 +35,7 @@ const coverageOf = (source: PlacedShape['source']): PlacedShape['source'] => ({
  */
 export const commitShapePixels = (
   ctx: ToolContext,
-  layer: CanvasLayerContract,
+  layer: Parameters<typeof isLayerTransparencyLocked>[0],
   placed: PlacedShape,
   mode: 'draw' | 'cutout' | 'replace' | 'intersect',
   options: {
