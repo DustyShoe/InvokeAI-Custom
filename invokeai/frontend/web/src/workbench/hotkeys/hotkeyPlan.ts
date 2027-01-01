@@ -104,7 +104,7 @@ export const planHotkeys = ({
         continue;
       }
       for (const other of group) {
-        if (other === candidate || !canScopesOverlap(definition, other.definition)) {
+        if (other === candidate || !canHotkeysConflict(definition, other.definition)) {
           continue;
         }
         if (legacy !== undefined && other.customized) {
@@ -121,8 +121,8 @@ export const planHotkeys = ({
   return { custom: overrides, bindings, conflicts };
 };
 
-export const canScopesOverlap = (left: HotkeyDefinition, right: HotkeyDefinition): boolean => {
-  if (left.scope.kind !== right.scope.kind) {
+export const canHotkeysConflict = (left: HotkeyDefinition, right: HotkeyDefinition): boolean => {
+  if (left.scope.kind !== right.scope.kind || !!left.preferWhenAvailable !== !!right.preferWhenAvailable) {
     return false;
   }
 

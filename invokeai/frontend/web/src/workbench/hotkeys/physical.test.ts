@@ -119,4 +119,13 @@ describe('physical shortcut plans', () => {
     expect(planHotkeys({ layout: 'us', catalog, custom, isMacOs: true }).conflicts.size).toBe(0);
     expect(shortcutIdentity(action, false)).toBe('ctrl+keyz');
   });
+
+  it('migrates overlapping contextual and fallback shortcuts without marking them as conflicting', () => {
+    const scope = { kind: 'widget', typeIds: ['canvas'] } as const;
+    const catalog = [{ ...command('extrude', [], scope), preferWhenAvailable: true }, command('eraser', [], scope)];
+    const plan = planHotkeys({ layout: 'us', catalog, custom: { extrude: ['e'], eraser: ['e'] } });
+    const binding = { code: 'KeyE', label: 'e', modifiers: [] };
+    expect(plan.custom).toEqual({ extrude: [binding], eraser: [binding] });
+    expect(plan.conflicts.size).toBe(0);
+  });
 });

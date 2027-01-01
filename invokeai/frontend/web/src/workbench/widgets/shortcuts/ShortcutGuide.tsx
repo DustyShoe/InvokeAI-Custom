@@ -102,13 +102,12 @@ const ConnectedShortcutGuide = ({
       ? target.activeInstanceId
       : null;
   const canvasHints = useShortcutHintSource(project.projectId ?? '', canvasInstance);
-  const hotkeys = useMemo(
-    () =>
-      [...firstPartyHotkeyCatalog, ...extensionHotkeys].map((hotkey) =>
-        applyCustomHotkeys(hotkey, customHotkeys, hotkeyLayout)
-      ),
-    [customHotkeys, extensionHotkeys, hotkeyLayout]
-  );
+  const hotkeys = useMemo(() => {
+    const contributedIds = new Set(extensionHotkeys.map(({ id }) => id));
+    return [...firstPartyHotkeyCatalog.filter(({ id }) => !contributedIds.has(id)), ...extensionHotkeys].map((hotkey) =>
+      applyCustomHotkeys(hotkey, customHotkeys, hotkeyLayout)
+    );
+  }, [customHotkeys, extensionHotkeys, hotkeyLayout]);
   // Without a mounted canvas source the guide lists only global hints, so it must not title itself as on-canvas.
   const onCanvas =
     canvasHints !== null &&

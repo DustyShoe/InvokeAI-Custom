@@ -16,7 +16,7 @@ import {
   mergeHotkeyCatalog,
   useExtensionHotkeyDefinitions,
 } from '@workbench/hotkeys';
-import { canScopesOverlap } from '@workbench/hotkeys/hotkeyPlan';
+import { canHotkeysConflict } from '@workbench/hotkeys/hotkeyPlan';
 import { ShortcutKeyGlyph } from '@workbench/hotkeys/keyGlyphs';
 import { profileShortcut, recordPhysicalShortcut, shortcutIdentity } from '@workbench/hotkeys/physical';
 import { decodeShortcut, encodeShortcut } from '@workbench/hotkeys/shortcutCodec';
@@ -36,6 +36,7 @@ const CHANGED_LAYER: SettingLayer = { state: 'default' };
 const SCOPE_LABEL_KEYS: Record<HotkeyCategory, string> = {
   app: 'hotkeys.scopes.focusedPanel',
   canvas: 'hotkeys.categories.canvas',
+  splineEdit: 'hotkeys.categories.canvas',
   gallery: 'hotkeys.categories.gallery',
   queue: 'hotkeys.categories.queue',
   viewer: 'hotkeys.categories.viewer',
@@ -51,13 +52,14 @@ interface HotkeyEntry {
 const CATEGORY_LABEL_KEYS: Record<HotkeyCategory, string> = {
   app: 'hotkeys.categories.app',
   canvas: 'hotkeys.categories.canvas',
+  splineEdit: 'hotkeys.categories.splineEdit',
   gallery: 'hotkeys.categories.gallery',
   queue: 'hotkeys.categories.queue',
   viewer: 'hotkeys.categories.viewer',
   workflows: 'hotkeys.categories.workflows',
 };
 
-const CATEGORY_ORDER: HotkeyCategory[] = ['app', 'canvas', 'workflows', 'viewer', 'gallery', 'queue'];
+const CATEGORY_ORDER: HotkeyCategory[] = ['app', 'canvas', 'splineEdit', 'workflows', 'viewer', 'gallery', 'queue'];
 
 const SEARCH_START_ELEMENT = <Icon as={SearchIcon} boxSize="3.5" />;
 const NO_MATCHES_ICON = <Icon as={SearchIcon} />;
@@ -151,6 +153,7 @@ const buildSections = ({
   const sections: ListSection<HotkeyEntry>[] = [];
 
   for (const category of CATEGORY_ORDER) {
+    const categoryLabel = t(CATEGORY_LABEL_KEYS[category]);
     const hotkeys = catalog
       .filter((hotkey) => hotkey.category === category)
       .filter((hotkey) => {
@@ -159,6 +162,7 @@ const buildSections = ({
         }
 
         const haystack = [
+          categoryLabel,
           getHotkeyTitle(hotkey),
           hotkey.description,
           hotkey.id,
@@ -179,7 +183,7 @@ const buildSections = ({
         isCustomized: isHotkeyCustomized(hotkey, customHotkeys),
       })),
       key: category,
-      label: t(CATEGORY_LABEL_KEYS[category]),
+      label: categoryLabel,
     });
   }
 
@@ -341,9 +345,18 @@ const HotkeyListRow = ({
     key ? (conflictMap.get(key) ?? []).filter((entry) => entry.hotkey.id !== hotkey.id) : []
   );
   const sameKey = matchesByKey.flat();
-  const conflict = sameKey.find((entry) => canScopesOverlap(hotkey, entry.hotkey));
+  const conflict = sameKey.find((entry) => canHotkeysConflict(hotkey, entry.hotkey));
+  const contextualOverlap = sameKey.find(
+    (entry) =>
+      !!hotkey.preferWhenAvailable !== !!entry.hotkey.preferWhenAvailable &&
+      (hotkey.category === 'canvas' || hotkey.category === 'splineEdit') &&
+      (entry.hotkey.category === 'canvas' || entry.hotkey.category === 'splineEdit' || entry.hotkey.category === 'app')
+  );
   const shadowed = sameKey.find((entry) => shadows(hotkey, entry.hotkey));
-  const shadowedBy = sameKey.find((entry) => shadows(entry.hotkey, hotkey));
+  const shadowedBy =
+    sameKey.find((entry) => !entry.hotkey.preferWhenAvailable && shadows(entry.hotkey, hotkey)) ??
+    sameKey.find((entry) => shadows(entry.hotkey, hotkey));
+  const showContextualOverlap = contextualOverlap && (hotkey.preferWhenAvailable || (!shadowed && !shadowedBy));
   const canSave = !hasDuplicate && !conflict && (isDirty || isEditing);
   const defaultIdentities = hotkey.defaultKeys.map((key) => identity(key, layout));
   const isModified =
@@ -420,6 +433,10 @@ const HotkeyListRow = ({
           <Text color="fg.error" fontSize="xs">
             {t('hotkeys.duplicateBinding')}
           </Text>
+        ) : showContextualOverlap ? (
+          <Text color="fg.warning" fontSize="xs">
+            {t('hotkeys.splineContextOverlap')}
+          </Text>
         ) : shadowed ? (
           <Text color="fg.warning" fontSize="xs">
             {t('hotkeys.shadows', { scope: t(SCOPE_LABEL_KEYS[hotkey.category]), title: shadowed.title })}
@@ -447,7 +464,7 @@ const HotkeyListRow = ({
                 hasIssue={
                   Boolean(key) &&
                   (!identities[index] ||
-                    (matchesByKey[index]?.some((entry) => canScopesOverlap(hotkey, entry.hotkey)) ?? false))
+                    (matchesByKey[index]?.some((entry) => canHotkeysConflict(hotkey, entry.hotkey)) ?? false))
                 }
                 setEditingIndex={setEditingIndex}
                 updateDraftKey={updateDraftKey}

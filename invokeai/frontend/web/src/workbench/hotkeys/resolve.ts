@@ -40,7 +40,7 @@ const isClaimedTarget = (hotkey: RegisteredHotkey, target: EventTarget | null): 
   !hotkey.targetSelector ||
   (typeof Element !== 'undefined' && target instanceof Element && target.matches(hotkey.targetSelector));
 
-export const applyCustomHotkeys = <Hotkey extends { defaultKeys: string[]; id: string }>(
+export const applyCustomHotkeys = <Hotkey extends { defaultKeys: readonly string[]; id: string }>(
   hotkey: Hotkey,
   customHotkeys: Record<string, string[]>,
   layout?: KeyboardLayout
@@ -96,16 +96,19 @@ export const resolveHotkey = ({
   // A focused text field, radio group or slider keeps the press unless the binding opts into editable targets.
   const isOwnedByTarget = isEditableHotkeyTarget(event.target) || isNativeControlKeyPress(event);
 
+  const candidates = hotkeys
+    .filter((hotkey) => hotkey.keys.some((key) => bindingIdentity(key) === pressed))
+    .filter((hotkey) => hotkey.allowInEditable || !isOwnedByTarget)
+    .filter((hotkey) => isClaimedTarget(hotkey, event.target))
+    .filter((hotkey) => hotkey.allowInModal || !context.isModalPresent)
+    .map((hotkey) => ({ hotkey, priority: getScopePriority(hotkey, context) }))
+    .filter(({ priority, hotkey }) => priority >= 0 && (hotkey.when?.() ?? true));
   return (
-    hotkeys
-      .filter((hotkey) => hotkey.keys.some((key) => bindingIdentity(key) === pressed))
-      .filter((hotkey) => hotkey.allowInEditable || !isOwnedByTarget)
-      .filter((hotkey) => isClaimedTarget(hotkey, event.target))
-      .filter((hotkey) => hotkey.allowInModal || !context.isModalPresent)
-      .map((hotkey) => ({ hotkey, priority: getScopePriority(hotkey, context) }))
-      .filter(({ priority }) => priority >= 0)
-      .sort(
-        (left, right) => right.priority - left.priority || customizedRank(right.hotkey) - customizedRank(left.hotkey)
-      )[0]?.hotkey ?? null
+    candidates.sort(
+      (left, right) =>
+        right.priority - left.priority ||
+        Number(!!right.hotkey.preferWhenAvailable) - Number(!!left.hotkey.preferWhenAvailable) ||
+        customizedRank(right.hotkey) - customizedRank(left.hotkey)
+    )[0]?.hotkey ?? null
   );
 };
