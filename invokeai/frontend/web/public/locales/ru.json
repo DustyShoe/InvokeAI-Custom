@@ -1222,6 +1222,11 @@
         "regionalReference": "Региональное референсное изображение"
       },
       "settings": {
+        "backgroundStyle": "Тип фона",
+        "backgroundStyleOptions": {
+          "checkerboard": "Шахматка",
+          "dynamicGrid": "Динамическая сетка"
+        },
         "clearCaches": "Очистить кэши",
         "invertBrushScroll": "Инвертировать прокрутку для размера кисти",
         "logDebugInfo": "Писать отладочную информацию",
@@ -1232,6 +1237,7 @@
           "display": "Отображение",
           "grid": "Сетка"
         },
+        "showBackground": "Показывать фон",
         "showProgressOnCanvas": "Показать прогресс на холсте",
         "snapToGrid": "Привязка к сетке"
       },
