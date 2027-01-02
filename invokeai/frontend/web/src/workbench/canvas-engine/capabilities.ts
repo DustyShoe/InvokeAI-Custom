@@ -176,6 +176,8 @@ export interface CanvasInteractionState {
   vectorStrokePreviewLayerIds: ReadonlySet<string>;
   psdExportStatus: PsdExportStatus;
   activeTool: ToolId;
+  /** Shift temporarily inverts the frame's aspect lock. */
+  bboxAspectOverridden: boolean;
   bboxGrid: number;
   bboxOptions: BboxToolOptions;
   bboxOverlay: boolean;
