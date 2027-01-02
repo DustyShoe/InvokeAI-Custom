@@ -439,6 +439,7 @@ export interface EngineStores {
   canUndo: ScalarStore<boolean>;
   canRedo: ScalarStore<boolean>;
   historyEpoch: ScalarStore<number>;
+  bboxAspectOverridden: ScalarStore<boolean>;
   bboxOptions: ScalarStore<BboxToolOptions>;
   lassoOptions: ScalarStore<LassoToolOptions>;
   maskLassoOptions: ScalarStore<LassoToolOptions>;
@@ -650,6 +651,7 @@ const textEditSessionEqual = (a: TextEditSession | null, b: TextEditSession | nu
 export const createEngineStores = (initialTool: ToolId = 'view'): EngineStores => ({
   activeTool: createScalarStore<ToolId>(initialTool),
   bboxGrid: createScalarStore<number>(DEFAULT_BBOX_GRID),
+  bboxAspectOverridden: createScalarStore(false),
   bboxOptions: createScalarStore<BboxToolOptions>({ ...DEFAULT_BBOX_OPTIONS }, bboxOptionsEqual),
   bboxPreview: createScalarStore<Rect | null>(null, bboxPreviewEqual),
   bboxOverlay: createScalarStore<boolean>(false),

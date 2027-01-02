@@ -576,7 +576,7 @@ export const createPointerPipeline = (deps: PointerPipelineDeps): PointerPipelin
       }
       const modifier =
         event.code === 'Space' ? 'Space' : isAltKey(event) ? 'Alt' : event.key === 'Shift' ? 'Shift' : null;
-      if (modifier) {
+      if (modifier && (modifier !== 'Shift' || !event.shiftKey)) {
         deps.getActiveTool()?.onModifierKey?.(deps.getToolContext(), modifier, false);
       }
       if (event.code === 'Space' && tempHold === 'space') {
@@ -590,7 +590,7 @@ export const createPointerPipeline = (deps: PointerPipelineDeps): PointerPipelin
         if (tempHold === 'alt') {
           releaseTempTool();
         }
-      } else if (isBboxKey(event) && tempHold === 'bbox') {
+      } else if (event.code === 'KeyC' && tempHold === 'bbox') {
         releaseBboxTempTool();
       }
     },
